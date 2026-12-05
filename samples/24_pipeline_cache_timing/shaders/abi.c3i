@@ -1,0 +1,16 @@
+module pipeline_cache_timing::abi;
+import c3sl;
+
+const uint COMPUTE_WORKGROUP = 64;
+
+<* The root of the quad shaders. `rect` is { x0, y0, x1, y1 } in normalized device coordinates. *>
+struct QuadRoot {
+    float[<4>] rect;
+    float[<4>] color;
+}
+
+struct ScaleRoot {
+    GpuPtr{float} input;
+    GpuPtr{float} output;
+    uint          count;
+}

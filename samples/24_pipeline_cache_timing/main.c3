@@ -2,15 +2,14 @@ module pipeline_cache_timing;
 
 import gpu;
 import gpu::util;
+import pipeline_cache_timing::abi;
+import pipeline_cache_timing::quad;
+import pipeline_cache_timing::scale;
 import std::io;
 import std::time;
 import std::core::mem;
 
 faultdef SMOKE_CHECK_FAILED;
-
-const char[*] QUAD_VERT_SPIRV = $embed("shaders/quad.vert.spv");
-const char[*] QUAD_FRAG_SPIRV = $embed("shaders/quad.frag.spv");
-const char[*] SCALE_COMP_SPIRV = $embed("shaders/scale.comp.spv");
 
 const uint SMOKE_SIZE = 64;
 const uint SCALE_COUNT = 128;
@@ -28,16 +27,22 @@ struct Shaders {
 fn Shaders make_shaders() {
     return {
         .vert = {
-            .spirv       = QUAD_VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = quad::VERTEX_SPIRV[..],
+            .entry_point               = quad::VERTEX,
+            .needs_scalar_block_layout = quad::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &quad::VERTEX_REFLECTION,
         },
         .frag = {
-            .spirv       = QUAD_FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = quad::FRAGMENT_SPIRV[..],
+            .entry_point               = quad::FRAGMENT,
+            .needs_scalar_block_layout = quad::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &quad::FRAGMENT_REFLECTION,
         },
         .comp = {
-            .spirv       = SCALE_COMP_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = scale::COMPUTE_SPIRV[..],
+            .entry_point               = scale::COMPUTE,
+            .needs_scalar_block_layout = scale::COMPUTE_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &scale::COMPUTE_REFLECTION,
         },
     };
 }
@@ -189,9 +194,9 @@ fn void? smoke(
         ScaleRoot::size,
     );
     ScaleRoot* scale_root = (ScaleRoot*)gpu::get_span_mapping(device, scale_span).ptr;
-    scale_root.input_gpu  = gpu::get_span_address(device, input_span);
-    scale_root.output_gpu = gpu::get_span_address(device, output_span);
-    scale_root.count      = SCALE_COUNT;
+    scale_root.input  = { gpu::get_span_address(device, input_span) };
+    scale_root.output = { gpu::get_span_address(device, output_span) };
+    scale_root.count  = SCALE_COUNT;
     gpu::GpuAddress scale_address = gpu::get_span_address(device, scale_span);
     gpu::flush_mapped_span(device, roots_span)!;
 
@@ -249,7 +254,7 @@ fn void? smoke(
     gpu::cmd_dispatch(
         commands: &cmd,
         root:     scale_address,
-        groups:   { (SCALE_COUNT + CACHE_COMPUTE_WORKGROUP - 1) / CACHE_COMPUTE_WORKGROUP, 1, 1 },
+        groups:   { (SCALE_COUNT + abi::COMPUTE_WORKGROUP - 1) / abi::COMPUTE_WORKGROUP, 1, 1 },
     )!;
     gpu::Barrier host_read = {
         .before = { .compute = true },
