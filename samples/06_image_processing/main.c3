@@ -2,13 +2,20 @@ module image_processing;
 
 import gpu;
 import gpu::util;
+import image_processing::abi;
+import image_processing::blur;
+import image_processing::generate;
+import image_processing::histogram;
 import sample_args;
 import sample_capture;
 import std::io;
 
-const char[*] GENERATE_SPIRV  = $embed("shaders/generate.comp.spv");
-const char[*] BLUR_SPIRV      = $embed("shaders/blur.comp.spv");
-const char[*] HISTOGRAM_SPIRV = $embed("shaders/histogram.comp.spv");
+
+// Each root record starts on a 16-byte boundary: the shader loads it with its natural alignment.
+const usz ROOT_STRIDE = 16;
+$assert GenerateRoot::size <= ROOT_STRIDE;
+$assert BlurRoot::size <= ROOT_STRIDE;
+$assert HistogramRoot::size <= ROOT_STRIDE;
 
 const uint CHART_ROWS = 16;
 const uint CHART_COLS = 64;
@@ -24,8 +31,8 @@ fn int main(String[] args) {
 
 fn gpu::TextureHandle? create_storage_image(gpu::Device* device, bool capture_target, ZString name) {
     gpu::TextureDesc desc = {
-        .width      = IMAGE_SIZE,
-        .height     = IMAGE_SIZE,
+        .width      = abi::IMAGE_SIZE,
+        .height     = abi::IMAGE_SIZE,
         .format     = gpu::Format.RGBA8_UNORM,
         .usage      = {
             .storage,
@@ -58,7 +65,7 @@ fn void? run(sample_args::Options options) {
     gpu::TextureIndex index_b = view_b.index;
 
     gpu::AllocationDesc bins_desc = {
-        .size         = HISTOGRAM_BINS * 4,
+        .size         = abi::HISTOGRAM_BINS * 4,
         .alignment    = 16,
         .memory_class = gpu::MemoryClass.CPU_READ,
         .access       = { .compute },
@@ -71,8 +78,10 @@ fn void? run(sample_args::Options options) {
 
     gpu::ComputePipelineDesc gen_pd = {
         .shader = {
-            .spirv       = GENERATE_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = generate::COMPUTE_SPIRV[..],
+            .entry_point               = generate::COMPUTE,
+            .needs_scalar_block_layout = generate::COMPUTE_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &generate::COMPUTE_REFLECTION,
         },
         .debug_name = "generate",
     };
@@ -80,8 +89,10 @@ fn void? run(sample_args::Options options) {
     defer (void)gpu::destroy_pipeline(device, gen_pipe);
     gpu::ComputePipelineDesc blur_pd = {
         .shader = {
-            .spirv       = BLUR_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = blur::COMPUTE_SPIRV[..],
+            .entry_point               = blur::COMPUTE,
+            .needs_scalar_block_layout = blur::COMPUTE_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &blur::COMPUTE_REFLECTION,
         },
         .debug_name = "blur",
     };
@@ -89,8 +100,10 @@ fn void? run(sample_args::Options options) {
     defer (void)gpu::destroy_pipeline(device, blur_pipe);
     gpu::ComputePipelineDesc hist_pd = {
         .shader = {
-            .spirv       = HISTOGRAM_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = histogram::COMPUTE_SPIRV[..],
+            .entry_point               = histogram::COMPUTE,
+            .needs_scalar_block_layout = histogram::COMPUTE_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &histogram::COMPUTE_REFLECTION,
         },
         .debug_name = "histogram",
     };
@@ -98,7 +111,7 @@ fn void? run(sample_args::Options options) {
     defer (void)gpu::destroy_pipeline(device, hist_pipe);
 
     gpu::AllocationDesc roots_desc = {
-        .size         = GenerateRoot::size + 2 * BlurRoot::size + HistogramRoot::size,
+        .size         = 4 * ROOT_STRIDE,
         .alignment    = 16,
         .memory_class = gpu::MemoryClass.CPU_WRITE,
         .access       = { .compute },
@@ -108,31 +121,31 @@ fn void? run(sample_args::Options options) {
     defer (void)gpu::free_allocation(device, &roots_allocation);
     gpu::GpuSpan roots_span = gpu::get_allocation_span(device, roots_allocation);
 
-    gpu::GpuSpan gen_span = roots_span.subspan(0, GenerateRoot::size);
+    gpu::GpuSpan gen_span = roots_span.subspan(0, ROOT_STRIDE);
     GenerateRoot* gen_root = (GenerateRoot*)gpu::get_span_mapping(device, gen_span).ptr;
     gen_root.target = index_a;
-    gen_root.size   = IMAGE_SIZE;
+    gen_root.size   = abi::IMAGE_SIZE;
     gen_root.seed   = 3.7f;
 
-    gpu::GpuSpan blur_h_span = roots_span.subspan(GenerateRoot::size, BlurRoot::size);
+    gpu::GpuSpan blur_h_span = roots_span.subspan(ROOT_STRIDE, ROOT_STRIDE);
     BlurRoot* blur_h = (BlurRoot*)gpu::get_span_mapping(device, blur_h_span).ptr;
     blur_h.src        = index_a;
     blur_h.dst        = index_b;
-    blur_h.size       = IMAGE_SIZE;
+    blur_h.size       = abi::IMAGE_SIZE;
     blur_h.horizontal = 1;
 
-    gpu::GpuSpan blur_v_span = roots_span.subspan(GenerateRoot::size + BlurRoot::size, BlurRoot::size);
+    gpu::GpuSpan blur_v_span = roots_span.subspan(2 * ROOT_STRIDE, ROOT_STRIDE);
     BlurRoot* blur_v = (BlurRoot*)gpu::get_span_mapping(device, blur_v_span).ptr;
     blur_v.src        = index_b;
     blur_v.dst        = index_a;
-    blur_v.size       = IMAGE_SIZE;
+    blur_v.size       = abi::IMAGE_SIZE;
     blur_v.horizontal = 0;
 
-    gpu::GpuSpan hist_span = roots_span.subspan(GenerateRoot::size + 2 * BlurRoot::size, HistogramRoot::size);
+    gpu::GpuSpan hist_span = roots_span.subspan(3 * ROOT_STRIDE, ROOT_STRIDE);
     HistogramRoot* hist_root = (HistogramRoot*)gpu::get_span_mapping(device, hist_span).ptr;
-    hist_root.bins_gpu = gpu::get_span_address(device, bins_span);
+    hist_root.bins     = { gpu::get_span_address(device, bins_span) };
     hist_root.src      = index_a;
-    hist_root.size     = IMAGE_SIZE;
+    hist_root.size     = abi::IMAGE_SIZE;
     gpu::flush_mapped_span(device, roots_span)!;
 
     gpu::CommandList cmd = gpu::begin_commands(&context.command_allocator)!;
@@ -155,8 +168,8 @@ fn void? run(sample_args::Options options) {
         gpu::cmd_texture_barrier(&cmd, &to_general)!;
     }
 
-    const uint TILE_GROUPS = (IMAGE_SIZE + GEN_TILE - 1) / GEN_TILE;
-    const uint STRIP_GROUPS = (IMAGE_SIZE + BLUR_TILE - 1) / BLUR_TILE;
+    const uint TILE_GROUPS = (abi::IMAGE_SIZE + abi::GEN_TILE - 1) / abi::GEN_TILE;
+    const uint STRIP_GROUPS = (abi::IMAGE_SIZE + abi::BLUR_TILE - 1) / abi::BLUR_TILE;
 
     gpu::cmd_bind_pipeline(&cmd, gen_pipe)!;
     gpu::cmd_dispatch(
@@ -177,7 +190,7 @@ fn void? run(sample_args::Options options) {
     gpu::cmd_dispatch(
         commands: &cmd,
         root:     gpu::get_span_address(device, blur_h_span),
-        groups:   { STRIP_GROUPS, IMAGE_SIZE, 1 },
+        groups:   { STRIP_GROUPS, abi::IMAGE_SIZE, 1 },
     )!;
 
     gpu::TextureBarrier b_written = a_written;
@@ -194,7 +207,7 @@ fn void? run(sample_args::Options options) {
     gpu::cmd_dispatch(
         commands: &cmd,
         root:     gpu::get_span_address(device, blur_v_span),
-        groups:   { STRIP_GROUPS, IMAGE_SIZE, 1 },
+        groups:   { STRIP_GROUPS, abi::IMAGE_SIZE, 1 },
     )!;
 
     gpu::cmd_texture_barrier(&cmd, &a_written)!;
@@ -227,8 +240,8 @@ fn void? run(sample_args::Options options) {
             allocator:           &context.command_allocator,
             producer_completion: completion,
             src:                 image_a,
-            width:               IMAGE_SIZE,
-            height:              IMAGE_SIZE,
+            width:               abi::IMAGE_SIZE,
+            height:              abi::IMAGE_SIZE,
             format:              gpu::Format.RGBA8_UNORM,
             from_state:          gpu::storage_at({ .compute }, { .read }),
             path:                options.screenshot_path,
@@ -240,12 +253,12 @@ fn void? run(sample_args::Options options) {
 fn void? print_histogram(uint* bin_counts) {
     ulong total = 0;
     uint peak = 0;
-    for (uint i = 0; i < HISTOGRAM_BINS; i++) {
+    for (uint i = 0; i < abi::HISTOGRAM_BINS; i++) {
         total += bin_counts[i];
         if (bin_counts[i] > peak) peak = bin_counts[i];
     }
-    io::printfn("luminance histogram (%d bins, peak %d):", HISTOGRAM_BINS, peak);
-    const uint BINS_PER_COL = HISTOGRAM_BINS / CHART_COLS;
+    io::printfn("luminance histogram (%d bins, peak %d):", abi::HISTOGRAM_BINS, peak);
+    const uint BINS_PER_COL = abi::HISTOGRAM_BINS / CHART_COLS;
     for (uint row = 0; row < CHART_ROWS; row++) {
         uint threshold = peak * (CHART_ROWS - row) / CHART_ROWS;
         char[CHART_COLS] line;
@@ -259,7 +272,7 @@ fn void? print_histogram(uint* bin_counts) {
         io::printfn("|%s|", (String)line[..]);
     }
 
-    ulong expected = (ulong)IMAGE_SIZE * IMAGE_SIZE;
+    ulong expected = (ulong)abi::IMAGE_SIZE * abi::IMAGE_SIZE;
     if (total != expected) {
         io::printfn("bin sum %d != pixel count %d", total, expected);
         return gpu::INVALID_RESOURCE_STATE~;

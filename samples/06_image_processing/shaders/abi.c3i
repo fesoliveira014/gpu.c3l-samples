@@ -1,0 +1,27 @@
+module image_processing::abi;
+import c3sl, gpu;
+
+const uint IMAGE_SIZE = 512;
+const uint GEN_TILE = 16;
+const uint BLUR_TILE = 64;
+const uint BLUR_RADIUS = 8;
+const uint HISTOGRAM_BINS = 256;
+
+struct GenerateRoot {
+    TextureIndex target;
+    uint         size;
+    float        seed;
+}
+
+struct BlurRoot {
+    TextureIndex src;
+    TextureIndex dst;
+    uint         size;
+    uint         horizontal;
+}
+
+struct HistogramRoot {
+    GpuPtr{uint} bins;
+    TextureIndex src;
+    uint         size;
+}

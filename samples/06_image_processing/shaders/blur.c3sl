@@ -1,0 +1,46 @@
+module image_processing::blur;
+import std::math, c3sl, gpu, gpu::shader, image_processing::abi;
+
+const uint STRIP_LENGTH = abi::BLUR_TILE + 2 * abi::BLUR_RADIUS;
+const float[abi::BLUR_RADIUS + 1] WEIGHTS = {
+    0.1006f, 0.0977f, 0.0894f, 0.0771f, 0.0626f, 0.0479f, 0.0345f, 0.0234f, 0.0150f,
+};
+
+float[<3>][STRIP_LENGTH] strip @Workgroup;
+
+<* One shader, two passes: `horizontal` swaps the row and column indexing. *>
+fn int[<2>] coord(BlurRoot root, int along, int across) {
+    if (root.horizontal != 0) return { along, across };
+    return { across, along };
+}
+
+<* Separable gaussian over a shared-memory strip: each workgroup loads its span plus a halo on both ends,
+   then convolves from shared memory. *>
+fn void compute(
+    ComputePush{BlurRoot} push @Push,
+    uint[<3>] group @WorkGroupId,
+    uint[<3>] local_id @LocalInvocationId,
+) @Compute @LocalSize(abi::BLUR_TILE, 1, 1) {
+    BlurRoot root = push.root.load();
+    int size = (int)root.size;
+    int across = (int)group.y;
+    int base = (int)group.x * (int)abi::BLUR_TILE;
+    int local = (int)local_id.x;
+    int radius = (int)abi::BLUR_RADIUS;
+
+    for (int i = local; i < (int)STRIP_LENGTH; i += (int)abi::BLUR_TILE) {
+        int along = math::clamp(base + i - radius, 0, size - 1);
+        float[<4>] texel = shader::load_storage(root.src, coord(root, along, across));
+        strip[i] = { texel.x, texel.y, texel.z };
+    }
+    c3sl::workgroup_barrier();
+
+    int along = base + local;
+    if (along >= size) return;
+    float[<3>] sum = strip[local + radius] * WEIGHTS[0];
+    for (int r = 1; r <= radius; r++) {
+        sum += strip[local + radius - r] * WEIGHTS[r];
+        sum += strip[local + radius + r] * WEIGHTS[r];
+    }
+    shader::store_storage(root.dst, coord(root, along, across), { sum.x, sum.y, sum.z, 1.0f });
+}
