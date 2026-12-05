@@ -1,0 +1,25 @@
+module mesh_shading::abi;
+import c3sl;
+
+const uint COLUMNS = 8;
+const uint ROWS = 6;
+const uint MESHLETS_PER_TASK = 4;
+const uint HEX_VERTICES = 7;
+const uint HEX_TRIANGLES = 6;
+
+<* The root of the task and mesh stages. The host passes it as `mesh_root`. *>
+struct MeshRoot {
+    uint  first_meshlet;
+    uint  meshlet_count;
+    float time;
+    float aspect;
+}
+
+struct FragRoot {
+    float[<4>] tint;
+}
+
+<* The task shader tells each mesh work group which meshlet comes first. *>
+struct TaskPayload {
+    uint first_meshlet;
+}

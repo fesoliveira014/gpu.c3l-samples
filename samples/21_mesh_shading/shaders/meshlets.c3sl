@@ -1,0 +1,73 @@
+module mesh_shading::meshlets;
+import std::math;
+import c3sl, gpu, mesh_shading::abi;
+
+const float TAU = 6.28318530718f;
+
+struct HexVertex {
+    float[<4>] position @Position;
+    float[<4>] color    @Location(0);
+}
+
+fn float[<3>] hue(float t) {
+    float[<3>] k = { 0.0f, 2.0f, 4.0f };
+    return 0.55f + 0.45f * math::cos(TAU * t + k);
+}
+
+fn void task(
+    GraphicsPush{MeshRoot, FragRoot} push @Push,
+    uint[<3>] group @WorkGroupId,
+    TaskPayload* payload @TaskPayload,
+) @Task @LocalSize(1, 1, 1) {
+    if ((ulong)push.vertex_root.address == 0) {
+        c3sl::emit_mesh_tasks(0, 0, 0);
+    }
+    MeshRoot root = push.vertex_root.load();
+    uint offset = group.x * abi::MESHLETS_PER_TASK;
+    uint remaining = offset < root.meshlet_count ? root.meshlet_count - offset : 0;
+    payload.first_meshlet = root.first_meshlet + offset;
+    c3sl::emit_mesh_tasks(math::min(remaining, abi::MESHLETS_PER_TASK), 1, 1);
+}
+
+fn void mesh(
+    GraphicsPush{MeshRoot, FragRoot} push @Push,
+    TaskPayload payload @TaskPayload,
+    uint[<3>] group @WorkGroupId,
+    HexVertex[] vertices @MeshVertices,
+    uint[<3>][] triangles @MeshTriangles,
+) @Mesh @LocalSize(1, 1, 1) @MeshLimits(7, 6) {
+    MeshRoot root = push.vertex_root.load();
+    uint meshlet = payload.first_meshlet + group.x;
+    uint col = meshlet % abi::COLUMNS;
+    uint row = meshlet / abi::COLUMNS;
+    float[<2>] cell = { 2.0f / (float)abi::COLUMNS, 2.0f / (float)abi::ROWS };
+    float[<2>] grid = { (float)col + 0.5f, (float)row + 0.5f };
+    float[<2>] origin = { -1.0f, -1.0f };
+    float[<2>] center = origin + grid * cell;
+    float phase = (float)meshlet * 0.37f;
+    float radius = math::min(cell.x, cell.y) * (0.34f + 0.12f * math::sin(root.time * 2.0f + phase));
+    float[<3>] base = hue((float)meshlet / (float)(abi::COLUMNS * abi::ROWS));
+
+    c3sl::set_mesh_outputs(abi::HEX_VERTICES, abi::HEX_TRIANGLES);
+    vertices[0].position = { center.x, center.y, 0.0f, 1.0f };
+    vertices[0].color = { base.x, base.y, base.z, 1.0f };
+    float[<3>] edge = base * 0.3f;
+    for (uint i = 0; i < 6; i++) {
+        float angle = root.time * 0.6f + phase + (float)i * TAU / 6.0f;
+        float[<2>] offset = { radius * (math::cos(angle) / root.aspect), radius * math::sin(angle) };
+        float[<2>] p = center + offset;
+        vertices[i + 1].position = { p.x, p.y, 0.0f, 1.0f };
+        vertices[i + 1].color = { edge.x, edge.y, edge.z, 1.0f };
+    }
+    for (uint t = 0; t < 6; t++) {
+        triangles[t] = { 0, 1 + t, 1 + (t + 1) % 6 };
+    }
+}
+
+fn float[<4>] fragment(
+    GraphicsPush{MeshRoot, FragRoot} push @Push,
+    float[<4>] color @Location(0),
+) @Fragment {
+    FragRoot frag_root = push.fragment_root.load();
+    return color * frag_root.tint;
+}
