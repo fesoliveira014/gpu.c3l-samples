@@ -1,0 +1,8 @@
+module offscreen_triangle::abi;
+import c3sl, gpu;
+
+<* The fragment root: the heap indices of the texture that the triangle samples. *>
+struct FragRoot {
+    TextureIndex texture_index;
+    SamplerIndex sampler_index;
+}

@@ -7,11 +7,10 @@ import sample_png;
 import std::io;
 import std::io::file;
 import std::core::mem;
+import offscreen_triangle::abi;
+import offscreen_triangle::offscreen;
 
 faultdef RENDER_CHECK_FAILED;
-
-const char[*] OFFSCREEN_VERT_SPIRV = $embed("shaders/offscreen.vert.spv");
-const char[*] OFFSCREEN_FRAG_SPIRV = $embed("shaders/offscreen.frag.spv");
 
 const uint RT_SIZE = 256;
 const usz RT_BYTES = RT_SIZE * RT_SIZE * 4;
@@ -210,12 +209,16 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GraphicsPipelineDesc pipe_desc = {
         .vertex_shader   = {
-            .spirv       = OFFSCREEN_VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = offscreen::VERTEX_SPIRV[..],
+            .entry_point               = offscreen::VERTEX,
+            .needs_scalar_block_layout = offscreen::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &offscreen::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = OFFSCREEN_FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = offscreen::FRAGMENT_SPIRV[..],
+            .entry_point               = offscreen::FRAGMENT,
+            .needs_scalar_block_layout = offscreen::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &offscreen::FRAGMENT_REFLECTION,
         },
         .color_formats   = color_formats[..],
         .debug_name      = "offscreen_triangle",
