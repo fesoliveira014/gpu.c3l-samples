@@ -1,0 +1,12 @@
+module texture_streaming::abi;
+import c3sl, gpu;
+
+const uint SLOT_COUNT = 4;
+
+<* The root carries only the base of the reserved texture range. The shader derives base + i for each slot. *>
+struct StreamRoot {
+    GpuPtr{float[<4>]} output;
+    TextureIndex       base;
+    SamplerIndex       sampler_index;
+    uint               count;
+}

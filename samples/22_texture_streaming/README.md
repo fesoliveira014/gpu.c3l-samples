@@ -25,6 +25,9 @@ while the textures behind them are swapped in place.
 
 Each step prints `OK`; any mismatch prints the slot and channel and fails.
 
+The root is declared one time in `shaders/abi.c3i`. The program and the c3sl
+shader `shaders/probe.c3sl` read that declaration.
+
 Run from the repository root:
 
 ```sh
