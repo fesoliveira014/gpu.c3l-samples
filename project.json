@@ -36,7 +36,7 @@
     // Headless: no SDL. Proves the root-pointer compute ABI end to end.
     "root_pointer_compute": {
       "type": "executable",
-      "sources": [ "samples/03_root_pointer_compute/main.c3", "samples/03_root_pointer_compute/root_pointer_abi.c3" ]
+      "sources": [ "samples/03_root_pointer_compute/main.c3", "samples/03_root_pointer_compute/shaders/**" ]
     },
     "memory_report": {
       "type": "executable",
@@ -65,7 +65,7 @@
       "type": "executable",
       "dependencies": [ "sdl3" ],
       "sources": [
-        "samples/08_textured_cube/main.c3", "samples/08_textured_cube/textured_cube_abi.c3",
+        "samples/08_textured_cube/main.c3", "samples/08_textured_cube/shaders/**",
         "shared/sample_window_sdl.c3", "shared/frame_upload.c3", "shared/sample_args.c3",
         "shared/sample_camera.c3", "shared/screenshot.c3", "shared/png.c3"
       ]

@@ -1,0 +1,10 @@
+module root_pointer_compute::root_pointer;
+import c3sl, gpu, root_pointer_compute::abi;
+
+fn void compute(ComputePush{ComputeRoot} push @Push, uint[<3>] id @GlobalInvocationId)
+    @Compute @LocalSize(abi::WORKGROUP, 1, 1) {
+    ComputeRoot root = push.root.load();
+    if (id.x < root.count) {
+        root.output[id.x] = root.input[id.x] * 2.0f;
+    }
+}

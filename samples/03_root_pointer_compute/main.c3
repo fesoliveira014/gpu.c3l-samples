@@ -2,9 +2,9 @@ module root_pointer_compute;
 
 import gpu;
 import gpu::util;
+import root_pointer_compute::abi;
+import root_pointer_compute::root_pointer;
 import std::io;
-
-const char[*] ROOT_POINTER_SPIRV = $embed("shaders/root_pointer.comp.spv");
 
 const uint COUNT = 256;
 
@@ -35,9 +35,9 @@ fn void? dispatch_compute(
     defer gpu::free_allocation(device, &root_allocation)!!;
     gpu::GpuSpan root_span = gpu::get_allocation_span(device, root_allocation);
     ComputeRoot* root = (ComputeRoot*)gpu::get_span_mapping(device, root_span).ptr;
-    root.input_gpu  = gpu::get_span_address(device, input);
-    root.output_gpu = gpu::get_span_address(device, output);
-    root.count      = COUNT;
+    root.input  = { gpu::get_span_address(device, input) };
+    root.output = { gpu::get_span_address(device, output) };
+    root.count  = COUNT;
     gpu::flush_mapped_span(device, root_span)!;
 
     gpu::CommandList cmd = gpu::begin_commands(command_allocator)!;
@@ -46,7 +46,7 @@ fn void? dispatch_compute(
     gpu::cmd_dispatch(
         commands: &cmd,
         root:     gpu::get_span_address(device, root_span),
-        groups:   { (COUNT + ROOT_POINTER_WORKGROUP - 1) / ROOT_POINTER_WORKGROUP, 1, 1 },
+        groups:   { (COUNT + abi::WORKGROUP - 1) / abi::WORKGROUP, 1, 1 },
     )!;
     gpu::Barrier bar = {
         .before = { .compute = true },
@@ -105,9 +105,11 @@ fn void? run() {
 
     gpu::ComputePipelineDesc pipe_desc = {
         .shader = {
-            .spirv       = ROOT_POINTER_SPIRV[..],
-            .entry_point = "main",
-            .debug_name  = "root_pointer",
+            .spirv                     = root_pointer::COMPUTE_SPIRV[..],
+            .entry_point               = root_pointer::COMPUTE,
+            .needs_scalar_block_layout = root_pointer::COMPUTE_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &root_pointer::COMPUTE_REFLECTION,
+            .debug_name                = "root_pointer",
         },
         .debug_name = "root_pointer",
     };

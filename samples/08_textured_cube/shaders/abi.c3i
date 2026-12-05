@@ -1,0 +1,17 @@
+module textured_cube::abi;
+import c3sl, gpu;
+
+<* One cube corner: the position in xyz with the face lambert factor in w, then the uv in xy. *>
+struct CubeVertex {
+    float[<4>] position;
+    float[<4>] uv;
+}
+
+struct SceneRoot {
+    c3sl::Mat4f        view_proj;
+    c3sl::Mat4f        model;
+    GpuPtr{CubeVertex} vertices;
+    TextureIndex       albedo_texture;
+    SamplerIndex       albedo_sampler;
+    float              time;
+}

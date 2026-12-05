@@ -9,9 +9,8 @@ import sample_frame_upload;
 import sample_window;
 import std::io;
 import std::math;
-
-const char[*] CUBE_VERT_SPIRV = $embed("shaders/cube.vert.spv");
-const char[*] CUBE_FRAG_SPIRV = $embed("shaders/cube.frag.spv");
+import textured_cube::abi;
+import textured_cube::cube;
 
 const uint TEX_SIZE = 16;
 const usz UPLOAD_BYTES_PER_SLOT = 160;
@@ -56,10 +55,8 @@ fn void write_cube_vertices(float* out) {
     }
 }
 
-fn void write_matrix(gpu::Vec4f* columns, sample_camera::Mat4 m) {
-    for (uint c = 0; c < 4; c++) {
-        columns[c] = { m[c * 4], m[c * 4 + 1], m[c * 4 + 2], m[c * 4 + 3] };
-    }
+fn void write_matrix(gpu::Mat4f* out, sample_camera::Mat4 m) {
+    for (uint i = 0; i < 16; i++) out.m[i] = m[i];
 }
 
 fn sample_camera::Mat4 spin_model(float time) {
@@ -217,12 +214,16 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GraphicsPipelineDesc pipe_desc = {
         .vertex_shader   = {
-            .spirv       = CUBE_VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = cube::VERTEX_SPIRV[..],
+            .entry_point               = cube::VERTEX,
+            .needs_scalar_block_layout = cube::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &cube::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = CUBE_FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = cube::FRAGMENT_SPIRV[..],
+            .entry_point               = cube::FRAGMENT,
+            .needs_scalar_block_layout = cube::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &cube::FRAGMENT_REFLECTION,
         },
         .color_formats   = color_formats[..],
         .depth_format    = gpu::Format.D32_FLOAT,
@@ -383,9 +384,9 @@ fn void? run(sample_args::Options options) {
             alignment: 16,
         )!;
         SceneRoot* root = (SceneRoot*)gpu::get_span_mapping(device, root_span).ptr;
-        write_matrix(&root.view_proj_c0, view_proj);
-        write_matrix(&root.model_c0, spin_model(time));
-        root.vertex_gpu     = vertex_address;
+        write_matrix(&root.view_proj, view_proj);
+        write_matrix(&root.model, spin_model(time));
+        root.vertices       = { vertex_address };
         root.albedo_texture = tex_index;
         root.albedo_sampler = smp_index;
         root.time           = time;

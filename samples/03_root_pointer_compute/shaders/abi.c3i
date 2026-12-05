@@ -1,0 +1,11 @@
+module root_pointer_compute::abi;
+import c3sl;
+
+const uint WORKGROUP = 64;
+
+<* The root record. The host writes it, and the shader reads it through the push block. *>
+struct ComputeRoot {
+    GpuPtr{float} input;
+    GpuPtr{float} output;
+    uint          count;
+}
