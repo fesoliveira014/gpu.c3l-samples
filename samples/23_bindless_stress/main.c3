@@ -5,10 +5,10 @@ import gpu::util;
 import std::io;
 import std::time;
 import std::core::mem;
+import bindless_stress::abi;
+import bindless_stress::verify;
 
 faultdef RESULT_CHECK_FAILED;
-
-const char[*] VERIFY_COMP_SPIRV = $embed("shaders/verify.comp.spv");
 
 const uint TEXTURE_COUNT = 8192;
 // Spare slots keep churn away from exact-capacity allocation behavior.
@@ -126,9 +126,9 @@ fn void? dispatch_verify(
     for (uint i = 0; i < TEXTURE_COUNT; i++) index_data[i] = (uint)fleet.indices[i];
     gpu::flush_mapped_span(device, index_span)!;
 
-    StressRoot* root = (StressRoot*)gpu::get_span_mapping(device, root_span).ptr;
-    root.indices_gpu  = index_address;
-    root.output_gpu   = out_address;
+    abi::StressRoot* root = (abi::StressRoot*)gpu::get_span_mapping(device, root_span).ptr;
+    root.indices      = { index_address };
+    root.output       = { out_address };
     root.heap_sampler = sampler;
     root.count        = TEXTURE_COUNT;
     gpu::flush_mapped_span(device, root_span)!;
@@ -140,7 +140,7 @@ fn void? dispatch_verify(
     gpu::cmd_dispatch(
         commands: &cmd,
         root:     root_address,
-        groups:   { (TEXTURE_COUNT + VERIFY_WORKGROUP - 1) / VERIFY_WORKGROUP, 1, 1 },
+        groups:   { (TEXTURE_COUNT + abi::VERIFY_WORKGROUP - 1) / abi::VERIFY_WORKGROUP, 1, 1 },
     )!;
     gpu::Barrier host_read = {
         .before = { .compute = true },
@@ -241,7 +241,7 @@ fn void? run() {
     gpu::GpuAddress out_address = gpu::get_span_address(device, out_span);
 
     gpu::AllocationDesc root_desc = {
-        .size         = StressRoot::size,
+        .size         = abi::StressRoot::size,
         .alignment    = 16,
         .memory_class = gpu::MemoryClass.CPU_WRITE,
         .access       = { .compute },
@@ -253,8 +253,10 @@ fn void? run() {
 
     gpu::ComputePipelineDesc pipe_desc = {
         .shader = {
-            .spirv       = VERIFY_COMP_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = verify::COMPUTE_SPIRV[..],
+            .entry_point               = verify::COMPUTE,
+            .needs_scalar_block_layout = verify::COMPUTE_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &verify::COMPUTE_REFLECTION,
         },
     };
     gpu::PipelineHandle pipeline = gpu::create_compute_pipeline(device, &pipe_desc)!;

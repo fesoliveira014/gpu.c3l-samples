@@ -1,0 +1,10 @@
+module bindless_stress::verify;
+import c3sl, gpu, gpu::shader, bindless_stress::abi;
+
+fn void compute(ComputePush{StressRoot} push @Push, uint[<3>] id @GlobalInvocationId)
+    @Compute @LocalSize(abi::VERIFY_WORKGROUP, 1, 1) {
+    StressRoot root = push.root.load();
+    if (id.x >= root.count) return;
+    TextureIndex texture = root.indices[id.x];
+    root.output[id.x] = shader::sample_2d(texture, root.heap_sampler, { 0.5f, 0.5f });
+}
