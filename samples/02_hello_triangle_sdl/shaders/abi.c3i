@@ -1,0 +1,10 @@
+module hello_triangle_sdl::abi;
+import c3sl, gpu;
+
+<* The inline payload of the draw. It follows the graphics push header in the push block. *>
+struct TriangleRoot {
+    TextureIndex texture_index;
+    SamplerIndex sampler_index;
+    float        pulse;
+    uint         _pad0; // The push block must end on an 8-byte boundary.
+}

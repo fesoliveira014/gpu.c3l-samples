@@ -1,0 +1,28 @@
+module hello_triangle_sdl::triangle;
+import c3sl, gpu, gpu::shader, hello_triangle_sdl::abi;
+
+<* The graphics header, then the payload of gpu::@inline_root from offset 16. *>
+struct TrianglePush {
+    inline GraphicsPush{uint, uint} header;
+    TriangleRoot                    payload;
+}
+
+const float[<2>][3] POSITIONS = { { -0.8f, -0.8f }, { 0.8f, -0.8f }, { 0.0f, 0.8f } };
+const float[<2>][3] UVS = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 0.5f, 1.0f } };
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<2>] uv       @Location(0);
+}
+
+fn Varyings vertex(uint vertex_index @VertexIndex) @Vertex {
+    float[<2>] p = POSITIONS[vertex_index];
+    return { .position = { p.x, p.y, 0.0f, 1.0f }, .uv = UVS[vertex_index] };
+}
+
+fn float[<4>] fragment(TrianglePush push @Push, float[<2>] uv @Location(0)) @Fragment {
+    TriangleRoot root = push.payload;
+    float[<4>] texel = shader::sample_2d_implicit(root.texture_index, root.sampler_index, uv);
+    float[<3>] color = texel.xyz * (1.0f - root.pulse);
+    return { color.x, color.y, color.z, texel.w };
+}

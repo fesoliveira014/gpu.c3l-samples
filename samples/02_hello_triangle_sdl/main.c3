@@ -2,13 +2,12 @@ module hello_triangle_sdl;
 
 import gpu;
 import gpu::util;
+import hello_triangle_sdl::abi;
+import hello_triangle_sdl::triangle;
 import sample_args;
 import sample_capture;
 import sample_window;
 import std::io;
-
-const char[*] TRIANGLE_VERT_SPIRV = $embed("shaders/triangle.vert.spv");
-const char[*] TRIANGLE_FRAG_SPIRV = $embed("shaders/triangle.frag.spv");
 
 const uint TEX_SIZE = 16;
 const uint CHECKER_CELL = 4;
@@ -78,8 +77,18 @@ fn void? run(sample_args::Options options) {
 
     gpu::Format[1] color_formats = { swapchain_info.format };
     gpu::GraphicsPipelineDesc pipe_desc = {
-        .vertex_shader   = { .spirv = TRIANGLE_VERT_SPIRV[..], .entry_point = "main" },
-        .fragment_shader = { .spirv = TRIANGLE_FRAG_SPIRV[..], .entry_point = "main" },
+        .vertex_shader   = {
+            .spirv                     = triangle::VERTEX_SPIRV[..],
+            .entry_point               = triangle::VERTEX,
+            .needs_scalar_block_layout = triangle::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &triangle::VERTEX_REFLECTION,
+        },
+        .fragment_shader = {
+            .spirv                     = triangle::FRAGMENT_SPIRV[..],
+            .entry_point               = triangle::FRAGMENT,
+            .needs_scalar_block_layout = triangle::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &triangle::FRAGMENT_REFLECTION,
+        },
         .color_formats   = color_formats[..],
         .debug_name      = "hello_triangle",
     };
