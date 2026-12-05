@@ -2,12 +2,13 @@ module bindless_texture_compute;
 
 import gpu;
 import gpu::util;
+import bindless_texture_compute::abi;
+import bindless_texture_compute::heap_sample;
+import bindless_texture_compute::heap_write;
 import std::io;
 
-const char[*] HEAP_WRITE_SPIRV  = $embed("shaders/heap_write.comp.spv");
-const char[*] HEAP_SAMPLE_SPIRV = $embed("shaders/heap_sample.comp.spv");
-
 const uint TEX_SIZE = 16;
+const usz SAMPLE_ROOT_OFFSET = (WriteRoot::size + SampleRoot::alignment - 1) / SampleRoot::alignment * SampleRoot::alignment;
 
 fn int main() {
     if (catch err = run()) {
@@ -65,14 +66,18 @@ fn void? run() {
 
     gpu::ComputePipelineDesc write_pipe_desc = {
         .shader = {
-            .spirv       = HEAP_WRITE_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = heap_write::COMPUTE_SPIRV[..],
+            .entry_point               = heap_write::COMPUTE,
+            .needs_scalar_block_layout = heap_write::COMPUTE_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &heap_write::COMPUTE_REFLECTION,
         },
     };
     gpu::ComputePipelineDesc sample_pipe_desc = {
         .shader = {
-            .spirv       = HEAP_SAMPLE_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = heap_sample::COMPUTE_SPIRV[..],
+            .entry_point               = heap_sample::COMPUTE,
+            .needs_scalar_block_layout = heap_sample::COMPUTE_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &heap_sample::COMPUTE_REFLECTION,
         },
     };
 
@@ -82,7 +87,7 @@ fn void? run() {
     defer (void)gpu::destroy_pipeline(device, sample_pipe);
 
     gpu::AllocationDesc roots_desc = {
-        .size         = WriteRoot::size + SampleRoot::size,
+        .size         = SAMPLE_ROOT_OFFSET + SampleRoot::size,
         .alignment    = 16,
         .memory_class = gpu::MemoryClass.CPU_WRITE,
         .access       = { .compute },
@@ -98,9 +103,9 @@ fn void? run() {
     write_root.width         = TEX_SIZE;
     write_root.height        = TEX_SIZE;
 
-    gpu::GpuSpan sample_root_span = roots_span.subspan(WriteRoot::size, SampleRoot::size);
+    gpu::GpuSpan sample_root_span = roots_span.subspan(SAMPLE_ROOT_OFFSET, SampleRoot::size);
     SampleRoot* sample_root = (SampleRoot*)gpu::get_span_mapping(device, sample_root_span).ptr;
-    sample_root.output_gpu    = gpu::get_span_address(device, output_span);
+    sample_root.output        = { gpu::get_span_address(device, output_span) };
     sample_root.texture_index = tex_index;
     sample_root.sampler_index = smp_index;
     sample_root.width         = TEX_SIZE;
@@ -117,7 +122,7 @@ fn void? run() {
     };
     gpu::cmd_texture_barrier(&cmd, &to_general)!;
 
-    const uint GROUPS = (TEX_SIZE + HEAP_TILE - 1) / HEAP_TILE;
+    const uint GROUPS = (TEX_SIZE + abi::HEAP_TILE - 1) / abi::HEAP_TILE;
     gpu::cmd_bind_pipeline(&cmd, write_pipe)!;
     gpu::cmd_dispatch(
         commands: &cmd,

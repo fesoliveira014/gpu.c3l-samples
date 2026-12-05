@@ -1,0 +1,20 @@
+module bindless_texture_compute::abi;
+import c3sl, gpu;
+
+const uint HEAP_TILE = 8;
+
+<* The root of the pass that writes the storage texture. *>
+struct WriteRoot {
+    TextureIndex texture_index;
+    uint         width;
+    uint         height;
+}
+
+<* The root of the pass that samples the texture into the output buffer. *>
+struct SampleRoot {
+    GpuPtr{float[<4>]} output;
+    TextureIndex       texture_index;
+    SamplerIndex       sampler_index;
+    uint               width;
+    uint               height;
+}

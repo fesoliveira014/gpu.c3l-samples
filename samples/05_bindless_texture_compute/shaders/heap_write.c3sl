@@ -1,0 +1,15 @@
+module bindless_texture_compute::heap_write;
+import c3sl, gpu, gpu::shader, bindless_texture_compute::abi;
+
+fn void compute(ComputePush{WriteRoot} push @Push, uint[<3>] id @GlobalInvocationId)
+    @Compute @LocalSize(abi::HEAP_TILE, abi::HEAP_TILE, 1) {
+    WriteRoot root = push.root.load();
+    if (id.x >= root.width || id.y >= root.height) return;
+    float[<4>] value = {
+        (float)id.x / 255.0f,
+        (float)id.y / 255.0f,
+        (float)(id.x ^ id.y) / 255.0f,
+        1.0f,
+    };
+    shader::store_storage(root.texture_index, { (int)id.x, (int)id.y }, value);
+}
