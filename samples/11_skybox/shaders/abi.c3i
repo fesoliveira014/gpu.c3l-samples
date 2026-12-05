@@ -1,0 +1,19 @@
+module skybox::abi;
+import c3sl, gpu;
+
+const uint FACE_COUNT = 6;
+
+<* The camera basis is in four vectors. The w of `camera_up` is the aspect ratio, and the w of
+   `camera_forward` is the tangent of half the vertical field of view. *>
+struct SkyRoot {
+    float[<4>]                   camera_pos;
+    float[<4>]                   camera_right;
+    float[<4>]                   camera_up;
+    float[<4>]                   camera_forward;
+    TextureIndex                 cube;
+    SamplerIndex                 cube_sampler;
+    SamplerIndex                 face_sampler;
+    uint                         mip_count;
+    TextureIndex[FACE_COUNT]     faces;
+    float                        time;
+}
