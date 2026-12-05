@@ -1,0 +1,18 @@
+module shadow_mapping::shadow;
+import c3sl, gpu, shadow_mapping::abi;
+
+fn float[<4>] vertex(
+    GraphicsPush{ShadowPassRoot, ShadowPassRoot} push @Push,
+    uint vertex_index @VertexIndex,
+    uint instance_index @InstanceIndex,
+) @Vertex {
+    ShadowPassRoot root = push.vertex_root.load();
+    Instance instance = root.instances[instance_index];
+    CubeVertex v = root.vertices[vertex_index];
+    float[<3>] world = instance.center.xyz + v.xyz * instance.scale.xyz;
+    float[<4>] position = { world.x, world.y, world.z, 1.0f };
+    return root.light_vp * position;
+}
+
+<* Depth-only pass: no color outputs. *>
+fn void fragment() @Fragment {}

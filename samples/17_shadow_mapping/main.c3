@@ -8,12 +8,10 @@ import sample_capture;
 import sample_frame_upload;
 import sample_window;
 import std::io;
+import shadow_mapping::abi;
+import shadow_mapping::scene;
+import shadow_mapping::shadow;
 import std::math;
-
-const char[*] SHADOW_VERT_SPIRV = $embed("shaders/shadow.vert.spv");
-const char[*] SHADOW_FRAG_SPIRV = $embed("shaders/shadow.frag.spv");
-const char[*] SCENE_VERT_SPIRV  = $embed("shaders/scene.vert.spv");
-const char[*] SCENE_FRAG_SPIRV  = $embed("shaders/scene.frag.spv");
 
 const uint CUBE_VERTEX_COUNT = 36;
 const uint INSTANCE_COUNT = 9;
@@ -87,10 +85,8 @@ fn void write_instances(float* out) {
     }
 }
 
-fn void write_matrix(gpu::Vec4f* columns, sample_camera::Mat4 m) {
-    for (uint c = 0; c < 4; c++) {
-        columns[c] = { m[c * 4], m[c * 4 + 1], m[c * 4 + 2], m[c * 4 + 3] };
-    }
+fn void write_matrix(gpu::Mat4f* out, sample_camera::Mat4 m) {
+    for (uint i = 0; i < 16; i++) out.m[i] = m[i];
 }
 
 fn gpu::TextureHandle? create_depth_texture(gpu::Device* device, uint width, uint height, bool sampled, ZString name) {
@@ -145,7 +141,7 @@ fn void? run(sample_args::Options options) {
         )!;
     defer (void)sample_frame_upload::destroy_frame_upload_ring(&upload_ring);
 
-    gpu::TextureHandle shadow_map = create_depth_texture(device, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE, true, "shadow_map")!;
+    gpu::TextureHandle shadow_map = create_depth_texture(device, abi::SHADOW_MAP_SIZE, abi::SHADOW_MAP_SIZE, true, "shadow_map")!;
     defer (void)gpu::destroy_texture(device, shadow_map);
     gpu::TextureView shadow_view = gpu::create_texture_view(device, shadow_map, null)!;
     defer (void)gpu::destroy_texture_view(device, shadow_view);
@@ -232,12 +228,16 @@ fn void? run(sample_args::Options options) {
 
     gpu::GraphicsPipelineDesc shadow_pd = {
         .vertex_shader   = {
-            .spirv       = SHADOW_VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = shadow::VERTEX_SPIRV[..],
+            .entry_point               = shadow::VERTEX,
+            .needs_scalar_block_layout = shadow::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &shadow::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = SHADOW_FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = shadow::FRAGMENT_SPIRV[..],
+            .entry_point               = shadow::FRAGMENT,
+            .needs_scalar_block_layout = shadow::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &shadow::FRAGMENT_REFLECTION,
         },
         .depth_format    = gpu::Format.D32_FLOAT,
         .debug_name      = "shadow_pass",
@@ -251,12 +251,16 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GraphicsPipelineDesc scene_pd = {
         .vertex_shader   = {
-            .spirv       = SCENE_VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = scene::VERTEX_SPIRV[..],
+            .entry_point               = scene::VERTEX,
+            .needs_scalar_block_layout = scene::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &scene::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = SCENE_FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = scene::FRAGMENT_SPIRV[..],
+            .entry_point               = scene::FRAGMENT,
+            .needs_scalar_block_layout = scene::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &scene::FRAGMENT_REFLECTION,
         },
         .color_formats   = color_formats[..],
         .depth_format    = gpu::Format.D32_FLOAT,
@@ -378,9 +382,9 @@ fn void? run(sample_args::Options options) {
             alignment: 16,
         )!;
         ShadowPassRoot* shadow_root = (ShadowPassRoot*)gpu::get_span_mapping(device, shadow_span).ptr;
-        write_matrix(&shadow_root.light_vp_c0, light_vp);
-        shadow_root.vertex_gpu    = vertex_address;
-        shadow_root.instances_gpu = instances_address;
+        write_matrix(&shadow_root.light_vp, light_vp);
+        shadow_root.vertices      = { vertex_address };
+        shadow_root.instances     = { instances_address };
         gpu::GpuAddress shadow_root_address = gpu::get_span_address(device, shadow_span);
 
         gpu::GpuSpan scene_span = sample_frame_upload::alloc_frame_upload(
@@ -389,11 +393,11 @@ fn void? run(sample_args::Options options) {
             alignment: 16,
         )!;
         ScenePassRoot* scene_root = (ScenePassRoot*)gpu::get_span_mapping(device, scene_span).ptr;
-        write_matrix(&scene_root.view_proj_c0, view_proj);
-        write_matrix(&scene_root.light_vp_c0, light_vp);
+        write_matrix(&scene_root.view_proj, view_proj);
+        write_matrix(&scene_root.light_vp, light_vp);
         scene_root.light_dir      = { light_dir_v[0], light_dir_v[1], light_dir_v[2], 0.0f };
-        scene_root.vertex_gpu     = vertex_address;
-        scene_root.instances_gpu  = instances_address;
+        scene_root.vertices       = { vertex_address };
+        scene_root.instances      = { instances_address };
         scene_root.shadow_map     = shadow_index;
         scene_root.shadow_sampler = shadow_sampler;
         gpu::GpuAddress scene_root_address = gpu::get_span_address(device, scene_span);
@@ -427,7 +431,7 @@ fn void? run(sample_args::Options options) {
             .store_op = gpu::StoreOp.STORE,
             .clear    = { .depth = 1.0f },
         };
-        gpu::RenderPassDesc shadow_pass = { .depth = &shadow_target, .width = SHADOW_MAP_SIZE, .height = SHADOW_MAP_SIZE };
+        gpu::RenderPassDesc shadow_pass = { .depth = &shadow_target, .width = abi::SHADOW_MAP_SIZE, .height = abi::SHADOW_MAP_SIZE };
         gpu::DynamicRasterState shadow_raster = {
             .cull_mode           = gpu::CullMode.FRONT,
             .depth_bias_enable   = true,
