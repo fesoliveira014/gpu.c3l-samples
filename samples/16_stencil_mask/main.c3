@@ -7,12 +7,12 @@ import sample_capture;
 import sample_frame_upload;
 import sample_window;
 import std::io;
-
-const char[*] FULLSCREEN_VERT_SPIRV = $embed("shaders/fullscreen.vert.spv");
-const char[*] STAR_VERT_SPIRV       = $embed("shaders/star.vert.spv");
-const char[*] MASK_FRAG_SPIRV       = $embed("shaders/mask.frag.spv");
-const char[*] FILL_FRAG_SPIRV       = $embed("shaders/fill.frag.spv");
-const char[*] OUTLINE_FRAG_SPIRV    = $embed("shaders/outline.frag.spv");
+import stencil_mask::abi;
+import stencil_mask::fill;
+import stencil_mask::fullscreen;
+import stencil_mask::mask;
+import stencil_mask::outline;
+import stencil_mask::star;
 
 const uint MASK_ID = 1;
 const usz  UPLOAD_BYTES_PER_SLOT = 2 * MaskRoot::size;
@@ -70,15 +70,15 @@ fn void destroy_stencil_target(gpu::Device* device, StencilTarget* target) {
 
 fn gpu::PipelineHandle? create_pipeline(
     gpu::Device* device,
-    char[] vertex_spirv,
-    char[] fragment_spirv,
+    gpu::ShaderDesc vertex_shader,
+    gpu::ShaderDesc fragment_shader,
     gpu::Format[] color_formats,
     gpu::Format depth_format,
     ZString debug_name,
 ) {
     gpu::GraphicsPipelineDesc desc = {
-        .vertex_shader   = { .spirv = vertex_spirv, .entry_point = "main" },
-        .fragment_shader = { .spirv = fragment_spirv, .entry_point = "main" },
+        .vertex_shader   = vertex_shader,
+        .fragment_shader = fragment_shader,
         .color_formats   = color_formats,
         .depth_format    = depth_format,
         .debug_name      = debug_name,
@@ -90,8 +90,18 @@ fn Pipelines? create_pipelines(gpu::Device* device, gpu::Format[] color_formats,
     Pipelines pipelines;
     pipelines.mask = create_pipeline(
         device:          device,
-        vertex_spirv:    STAR_VERT_SPIRV[..],
-        fragment_spirv:  MASK_FRAG_SPIRV[..],
+        vertex_shader:   {
+            .spirv                     = star::VERTEX_SPIRV[..],
+            .entry_point               = star::VERTEX,
+            .needs_scalar_block_layout = star::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &star::VERTEX_REFLECTION,
+        },
+        fragment_shader: {
+            .spirv                     = mask::FRAGMENT_SPIRV[..],
+            .entry_point               = mask::FRAGMENT,
+            .needs_scalar_block_layout = mask::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &mask::FRAGMENT_REFLECTION,
+        },
         color_formats:   color_formats,
         depth_format:    depth_format,
         debug_name:      "stencil_mask_write_id",
@@ -99,8 +109,18 @@ fn Pipelines? create_pipelines(gpu::Device* device, gpu::Format[] color_formats,
     defer catch (void)gpu::destroy_pipeline(device, pipelines.mask);
     pipelines.fill = create_pipeline(
         device:          device,
-        vertex_spirv:    FULLSCREEN_VERT_SPIRV[..],
-        fragment_spirv:  FILL_FRAG_SPIRV[..],
+        vertex_shader:   {
+            .spirv                     = fullscreen::VERTEX_SPIRV[..],
+            .entry_point               = fullscreen::VERTEX,
+            .needs_scalar_block_layout = fullscreen::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &fullscreen::VERTEX_REFLECTION,
+        },
+        fragment_shader: {
+            .spirv                     = fill::FRAGMENT_SPIRV[..],
+            .entry_point               = fill::FRAGMENT,
+            .needs_scalar_block_layout = fill::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &fill::FRAGMENT_REFLECTION,
+        },
         color_formats:   color_formats,
         depth_format:    depth_format,
         debug_name:      "stencil_mask_fill",
@@ -108,8 +128,18 @@ fn Pipelines? create_pipelines(gpu::Device* device, gpu::Format[] color_formats,
     defer catch (void)gpu::destroy_pipeline(device, pipelines.fill);
     pipelines.outline = create_pipeline(
         device:          device,
-        vertex_spirv:    FULLSCREEN_VERT_SPIRV[..],
-        fragment_spirv:  OUTLINE_FRAG_SPIRV[..],
+        vertex_shader:   {
+            .spirv                     = fullscreen::VERTEX_SPIRV[..],
+            .entry_point               = fullscreen::VERTEX,
+            .needs_scalar_block_layout = fullscreen::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &fullscreen::VERTEX_REFLECTION,
+        },
+        fragment_shader: {
+            .spirv                     = outline::FRAGMENT_SPIRV[..],
+            .entry_point               = outline::FRAGMENT,
+            .needs_scalar_block_layout = outline::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &outline::FRAGMENT_REFLECTION,
+        },
         color_formats:   color_formats,
         depth_format:    gpu::Format.UNDEFINED,
         debug_name:      "stencil_mask_outline",
@@ -348,9 +378,9 @@ fn void? run(sample_args::Options options) {
             .height          = swapchain_info.height,
         };
         roots[0] = shared;
-        roots[0].fill_mode = FILL_INSIDE;
+        roots[0].fill_mode = abi::FILL_INSIDE;
         roots[1] = shared;
-        roots[1].fill_mode = FILL_OUTSIDE;
+        roots[1].fill_mode = abi::FILL_OUTSIDE;
         gpu::GpuAddress roots_address = gpu::get_span_address(device, roots_span);
         gpu::GpuAddress inside_root  = roots_address;
         gpu::GpuAddress outside_root = roots_address + MaskRoot::size;
@@ -388,7 +418,7 @@ fn void? run(sample_args::Options options) {
             commands:       &cmd,
             vertex_root:    inside_root,
             fragment_root:  inside_root,
-            vertex_count:   STAR_VERTEX_COUNT,
+            vertex_count:   abi::STAR_VERTEX_COUNT,
             instance_count: 1,
         )!;
         gpu::cmd_bind_pipeline(&cmd, pipelines.fill)!;

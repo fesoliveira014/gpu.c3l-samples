@@ -1,0 +1,30 @@
+module textured_cube::cube;
+import c3sl, gpu, gpu::shader, textured_cube::abi;
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<2>] uv       @Location(0);
+    float      lambert  @Location(1);
+}
+
+fn Varyings vertex(GraphicsPush{SceneRoot, SceneRoot} push @Push, uint vertex_index @VertexIndex) @Vertex {
+    SceneRoot root = push.vertex_root.load();
+    CubeVertex corner = root.vertices[vertex_index];
+    float[<4>] position = { corner.position.x, corner.position.y, corner.position.z, 1.0f };
+    return {
+        .position = root.view_proj * root.model * position,
+        .uv       = corner.uv.xy,
+        .lambert  = corner.position.w,
+    };
+}
+
+fn float[<4>] fragment(
+    GraphicsPush{SceneRoot, SceneRoot} push @Push,
+    float[<2>] uv @Location(0),
+    float lambert @Location(1),
+) @Fragment {
+    SceneRoot root = push.fragment_root.load();
+    float[<4>] albedo = shader::sample_2d(root.albedo_texture, root.albedo_sampler, uv);
+    float[<3>] color = albedo.xyz * lambert;
+    return { color.x, color.y, color.z, 1.0f };
+}

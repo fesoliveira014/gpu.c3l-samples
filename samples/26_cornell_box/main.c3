@@ -9,16 +9,15 @@ import sample_window;
 import sdl;
 import std::io;
 import std::math;
+import cornell_box::abi;
+import cornell_box::cornell;
+import cornell_box::display;
+import cornell_box::radiance;
+import cornell_box::shadow;
 
 faultdef CORNELL_VALIDATION_FAILED;
 faultdef CORNELL_SAMPLE_INVARIANT;
 
-const char[*] RAYGEN_SPIRV = $embed("shaders/cornell.rgen.spv");
-const char[*] RADIANCE_MISS_SPIRV = $embed("shaders/radiance.rmiss.spv");
-const char[*] SHADOW_MISS_SPIRV = $embed("shaders/shadow.rmiss.spv");
-const char[*] CLOSEST_HIT_SPIRV = $embed("shaders/cornell.rchit.spv");
-const char[*] DISPLAY_VERT_SPIRV = $embed("shaders/display.vert.spv");
-const char[*] DISPLAY_FRAG_SPIRV = $embed("shaders/display.frag.spv");
 
 const uint CORNELL_QUAD_COUNT = 19;
 const uint CORNELL_TRIANGLE_COUNT = CORNELL_QUAD_COUNT * 2;
@@ -420,20 +419,28 @@ fn void? destroy_output_target(gpu::Device* device, OutputTarget* target) {
 
 fn gpu::PipelineHandle? create_ray_pipeline(gpu::Device* device) {
     gpu::ShaderDesc raygen = {
-        .spirv       = RAYGEN_SPIRV[..],
-        .entry_point = "main",
+        .spirv                     = cornell::RAY_GENERATION_SPIRV[..],
+        .entry_point               = cornell::RAY_GENERATION,
+        .needs_scalar_block_layout = cornell::RAY_GENERATION_NEEDS_SCALAR_BLOCK_LAYOUT,
+        .reflection                = &cornell::RAY_GENERATION_REFLECTION,
     };
     gpu::ShaderDesc radiance_miss = {
-        .spirv       = RADIANCE_MISS_SPIRV[..],
-        .entry_point = "main",
+        .spirv                     = radiance::MISS_SPIRV[..],
+        .entry_point               = radiance::MISS,
+        .needs_scalar_block_layout = radiance::MISS_NEEDS_SCALAR_BLOCK_LAYOUT,
+        .reflection                = &radiance::MISS_REFLECTION,
     };
     gpu::ShaderDesc shadow_miss = {
-        .spirv       = SHADOW_MISS_SPIRV[..],
-        .entry_point = "main",
+        .spirv                     = shadow::MISS_SPIRV[..],
+        .entry_point               = shadow::MISS,
+        .needs_scalar_block_layout = shadow::MISS_NEEDS_SCALAR_BLOCK_LAYOUT,
+        .reflection                = &shadow::MISS_REFLECTION,
     };
     gpu::ShaderDesc closest_hit = {
-        .spirv       = CLOSEST_HIT_SPIRV[..],
-        .entry_point = "main",
+        .spirv                     = cornell::CLOSEST_HIT_SPIRV[..],
+        .entry_point               = cornell::CLOSEST_HIT,
+        .needs_scalar_block_layout = cornell::CLOSEST_HIT_NEEDS_SCALAR_BLOCK_LAYOUT,
+        .reflection                = &cornell::CLOSEST_HIT_REFLECTION,
     };
     gpu::ShaderDesc[1] raygen_shaders = { raygen };
     gpu::ShaderDesc[2] miss_shaders = { radiance_miss, shadow_miss };
@@ -458,12 +465,16 @@ fn gpu::PipelineHandle? create_display_pipeline(
     gpu::Format[1] formats = { format };
     gpu::GraphicsPipelineDesc desc = {
         .vertex_shader = {
-            .spirv       = DISPLAY_VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = display::VERTEX_SPIRV[..],
+            .entry_point               = display::VERTEX,
+            .needs_scalar_block_layout = display::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &display::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = DISPLAY_FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = display::FRAGMENT_SPIRV[..],
+            .entry_point               = display::FRAGMENT,
+            .needs_scalar_block_layout = display::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &display::FRAGMENT_REFLECTION,
         },
         .color_formats = formats[..],
         .debug_name    = "cornell_display_pipeline",
@@ -1000,8 +1011,8 @@ fn void? run(String[] args) {
             0.0,
         };
         root.light_radiance = CORNELL_LIGHT_RADIANCE;
-        root.vertex_gpu = gpu::get_span_address(device, vertices.span);
-        root.material_gpu = gpu::get_span_address(device, materials.span);
+        root.vertices = { gpu::get_span_address(device, vertices.span) };
+        root.materials = { gpu::get_span_address(device, materials.span) };
         root.output_texture = output.view.index;
         root.tlas = tlas_view.index;
         root.width = output.width;
@@ -1016,12 +1027,12 @@ fn void? run(String[] args) {
             size:      DisplayRoot::size,
             alignment: 16,
         )!;
-        DisplayRoot* display = (DisplayRoot*)gpu::get_span_mapping(
+        DisplayRoot* display_root = (DisplayRoot*)gpu::get_span_mapping(
             device,
             display_span,
         ).ptr;
-        display.output_texture = output.view.index;
-        display.heap_sampler = display_sampler;
+        display_root.output_texture = output.view.index;
+        display_root.heap_sampler = display_sampler;
         gpu::GpuAddress display_address =
             gpu::get_span_address(device, display_span);
 

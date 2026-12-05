@@ -1,0 +1,6 @@
+module cornell_box::shadow;
+import c3sl;
+
+fn void miss(uint* visible @RayPayload) @Miss {
+    *visible = 1;
+}

@@ -1,0 +1,12 @@
+module bindless_stress::abi;
+import c3sl, gpu;
+
+const uint VERIFY_WORKGROUP = 64;
+
+<* The root holds one texture index for each slot, and the output of one sampled texel for each slot. *>
+struct StressRoot {
+    GpuPtr{TextureIndex} indices;
+    GpuPtr{float[<4>]}   output;
+    SamplerIndex         heap_sampler;
+    uint                 count;
+}

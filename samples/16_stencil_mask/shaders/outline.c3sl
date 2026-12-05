@@ -1,0 +1,26 @@
+module stencil_mask::outline;
+import c3sl, gpu, gpu::shader, std::math, stencil_mask::abi;
+
+fn uint stencil_at(MaskRoot root, int[<2>] texel) {
+    int[<2>] clamped = {
+        math::clamp(texel.x, 0, (int)root.width - 1),
+        math::clamp(texel.y, 0, (int)root.height - 1),
+    };
+    return shader::fetch_uint(root.stencil_texture, clamped, 0);
+}
+
+<* White edge wherever the stencil id differs from a neighbour two texels
+   away, read through the integer heap alias; alpha blending hides the rest. *>
+fn float[<4>] fragment(
+    GraphicsPush{MaskRoot, MaskRoot} push @Push,
+    float[<4>] frag_coord @Position,
+) @Fragment {
+    MaskRoot root = push.fragment_root.load();
+    int[<2>] c = { (int)frag_coord.x, (int)frag_coord.y };
+    uint here = stencil_at(root, c);
+    bool edge = stencil_at(root, c + (int[<2>]){ 2, 0 }) != here
+        || stencil_at(root, c - (int[<2>]){ 2, 0 }) != here
+        || stencil_at(root, c + (int[<2>]){ 0, 2 }) != here
+        || stencil_at(root, c - (int[<2>]){ 0, 2 }) != here;
+    return { 1.0f, 1.0f, 1.0f, edge ? 1.0f : 0.0f };
+}

@@ -1,0 +1,33 @@
+module pbr_materials::abi;
+import c3sl, gpu;
+
+typedef MaterialIndex = uint;
+
+const uint MATERIAL_COUNT = 49;
+
+<* One sphere vertex: the unit-sphere position in xyz with u in w, then the normal in xyz with v in w. *>
+struct SphereVertex {
+    float[<4>] position_u;
+    float[<4>] normal_v;
+}
+
+struct SphereInstance {
+    float[<4>]    pos_scale;
+    MaterialIndex material;
+}
+
+struct Material {
+    float[<4>]   base_color;
+    float        roughness;
+    float        metallic;
+    TextureIndex albedo_tex;
+}
+
+struct PbrRoot {
+    c3sl::Mat4f            view_proj;
+    float[<4>]             camera_pos;
+    GpuPtr{SphereVertex}   vertices;
+    GpuPtr{SphereInstance} instances;
+    GpuPtr{Material}       materials;
+    SamplerIndex           albedo_sampler;
+}

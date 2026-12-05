@@ -1,0 +1,34 @@
+module gpu_driven_draw_sdl::abi;
+import c3sl, gpu;
+
+const uint BUILD_WORKGROUP = 64;
+
+<* The color is 16-aligned, so an instance is 32 bytes. *>
+struct Instance {
+    float[<2>] pos;
+    float      scale;
+    float[<4>] color @align(16);
+}
+
+<* The build shader reads and writes through these addresses. It writes either the draw commands in `args`, or the generated records with their roots. *>
+struct BuildRoot {
+    GpuPtr{Instance}                   instances;
+    GpuPtr{DrawIndexedIndirectCommand} args;
+    GpuPtr{GeneratedDrawIndexedRecord} generated_records;
+    GpuPtr{DrawRoot}                   generated_draw_roots;
+    GpuPtr{FragmentRoot}               generated_fragment_roots;
+    GpuPtr{uint}                       count;
+    GpuPtr{float[<2>]}                 corners;
+    uint                               instance_count;
+    float                              time;
+    uint                               use_generated;
+}
+
+struct DrawRoot {
+    GpuPtr{float[<2>]} corners;
+    GpuPtr{Instance}   instances;
+}
+
+struct FragmentRoot {
+    float[<4>] tint;
+}

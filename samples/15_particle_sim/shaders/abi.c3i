@@ -1,0 +1,26 @@
+module particle_sim::abi;
+import c3sl;
+
+const uint PARTICLE_COUNT = 65536;
+const uint SIM_TILE = 256;
+
+<* One particle: the position in xyz with the age in w, then the velocity in xyz with the seed in w. *>
+struct Particle {
+    float[<4>] pos_age;
+    float[<4>] vel_seed;
+}
+
+struct SimRoot {
+    GpuPtr{Particle} read;
+    GpuPtr{Particle} write;
+    uint             count;
+    float            dt;
+    float            time;
+}
+
+struct ParticleDrawRoot {
+    c3sl::Mat4f      view_proj;
+    GpuPtr{Particle} particles;
+    float            aspect;
+    float            quad_size;
+}

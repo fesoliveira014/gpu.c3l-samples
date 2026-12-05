@@ -1,0 +1,38 @@
+module gpu_driven_draw_sdl::build_draws;
+import c3sl, gpu, std::atomic, std::math, gpu_driven_draw_sdl::abi;
+
+fn void compute(ComputePush{BuildRoot} push @Push, uint[<3>] id @GlobalInvocationId)
+    @Compute @LocalSize(abi::BUILD_WORKGROUP, 1, 1) {
+    BuildRoot root = push.root.load();
+    uint i = id.x;
+    if (i >= root.instance_count) return;
+
+    Instance instance = root.instances[i];
+    float[<2>] spotlight = { math::cos(root.time) * 0.5f, math::sin(root.time * 0.7f) * 0.5f };
+    bool visible = instance.pos.distance(spotlight) < 0.55f;
+
+    if (root.use_generated == 0) {
+        root.args[i] = { 6, visible ? 1u : 0u, 0, 0, i };
+        return;
+    }
+    if (!visible) return;
+
+    uint slot = atomic::fetch_add(&root.count[0], 1u);
+    root.generated_draw_roots[slot] = {
+        .corners   = root.corners,
+        .instances = root.instances.offset(i),
+    };
+    root.generated_fragment_roots[slot] = {
+        .tint = {
+            0.75f + 0.25f * instance.color.x,
+            0.75f + 0.25f * instance.color.y,
+            0.75f + 0.25f * instance.color.z,
+            1.0f,
+        },
+    };
+    root.generated_records[slot] = {
+        .vertex_root_gpu   = root.generated_draw_roots.offset(slot).address,
+        .fragment_root_gpu = root.generated_fragment_roots.offset(slot).address,
+        .arguments         = { 6, 1, 0, 0, 0 },
+    };
+}

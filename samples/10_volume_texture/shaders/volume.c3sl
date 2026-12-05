@@ -1,0 +1,78 @@
+module volume_texture::volume;
+import std::math, c3sl, gpu, gpu::shader, volume_texture::abi;
+
+const int STEP_COUNT = 32;
+const float[<3>] BOX_MIN = { 0.0f, 0.0f, 0.0f };
+const float[<3>] BOX_MAX = { 1.0f, 1.0f, 1.0f };
+const float[<3>] BACKGROUND = { 0.008f, 0.012f, 0.025f };
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<2>] uv       @Location(0);
+}
+
+fn Varyings vertex(uint vertex_index @VertexIndex) @Vertex {
+    float[<2>] corner = { (float)((vertex_index << 1) & 2), (float)(vertex_index & 2) };
+    return {
+        .position = { corner.x * 2.0f - 1.0f, corner.y * 2.0f - 1.0f, 0.0f, 1.0f },
+        .uv       = corner,
+    };
+}
+
+fn float[<2>] intersect_box(float[<3>] origin, float[<3>] direction) {
+    float[<3>] inverse_direction = 1.0f / direction;
+    float[<3>] first = (BOX_MIN - origin) * inverse_direction;
+    float[<3>] second = (BOX_MAX - origin) * inverse_direction;
+    float[<3>] near_axis = math::min(first, second);
+    float[<3>] far_axis = math::max(first, second);
+    return {
+        math::max(math::max(near_axis.x, near_axis.y), near_axis.z),
+        math::min(math::min(far_axis.x, far_axis.y), far_axis.z),
+    };
+}
+
+fn float[<4>] encode_output(float[<3>] color) {
+    float[<3>] mapped = color / (1.0f + color);
+    float[<3>] encoded = math::pow(mapped, 1.0f / 2.2f);
+    return { encoded.x, encoded.y, encoded.z, 1.0f };
+}
+
+fn float[<4>] fragment(GraphicsPush{VolumeRoot, VolumeRoot} push @Push, float[<2>] uv @Location(0)) @Fragment {
+    VolumeRoot root = push.fragment_root.load();
+    float angle = root.time * 0.35f;
+    float[<3>] origin = {
+        0.5f + math::cos(angle) * 2.2f,
+        0.55f + math::sin(root.time * 0.6f) * 0.12f,
+        0.5f + math::sin(angle) * 2.2f,
+    };
+    float[<3>] center = { 0.5f, 0.5f, 0.5f };
+    float[<3>] world_up = { 0.0f, 1.0f, 0.0f };
+    float[<3>] forward = (center - origin).normalize();
+    float[<3>] right = forward.cross(world_up).normalize();
+    float[<3>] up = right.cross(forward);
+    float[<2>] screen = uv * 2.0f - 1.0f;
+    screen.x *= root.aspect;
+    float[<3>] direction = (forward + right * screen.x * 0.7f + up * screen.y * 0.7f).normalize();
+    float[<2>] hit = intersect_box(origin, direction);
+
+    if (hit.x >= hit.y || hit.y <= 0.0f) return encode_output(BACKGROUND);
+
+    float entry = math::max(hit.x, 0.0f);
+    float step_length = (hit.y - entry) / (float)STEP_COUNT;
+    float[<3>] position = origin + direction * (entry + step_length * 0.5f);
+    float[<3>] accumulated_color = {};
+    float accumulated_alpha = 0.0f;
+    float pulse = 0.85f + 0.15f * math::sin(root.time);
+
+    for (int i = 0; i < STEP_COUNT; i++) {
+        float[<4>] voxel = shader::sample_3d(root.volume_texture, root.volume_sampler, position);
+        float alpha = voxel.w * 0.11f * pulse;
+        float[<3>] voxel_color = { voxel.x, voxel.y, voxel.z };
+        accumulated_color += (1.0f - accumulated_alpha) * voxel_color * alpha;
+        accumulated_alpha += (1.0f - accumulated_alpha) * alpha;
+        if (accumulated_alpha >= 0.98f) break;
+        position += direction * step_length;
+    }
+
+    return encode_output(accumulated_color + BACKGROUND * (1.0f - accumulated_alpha));
+}

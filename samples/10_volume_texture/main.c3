@@ -8,11 +8,11 @@ import sample_frame_upload;
 import sample_window;
 import std::io;
 import std::math;
+import volume_texture::abi;
+import volume_texture::volume;
 
 faultdef VOLUME_TEXTURE_UNSUPPORTED;
 
-const char[*] VOLUME_VERT_SPIRV = $embed("shaders/volume.vert.spv");
-const char[*] VOLUME_FRAG_SPIRV = $embed("shaders/volume.frag.spv");
 
 const uint VOLUME_SIZE = 48;
 const usz VOLUME_BYTES = (usz)VOLUME_SIZE * VOLUME_SIZE * VOLUME_SIZE * 4;
@@ -215,12 +215,16 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GraphicsPipelineDesc pipeline_desc = {
         .vertex_shader   = {
-            .spirv       = VOLUME_VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = volume::VERTEX_SPIRV[..],
+            .entry_point               = volume::VERTEX,
+            .needs_scalar_block_layout = volume::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &volume::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = VOLUME_FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = volume::FRAGMENT_SPIRV[..],
+            .entry_point               = volume::FRAGMENT,
+            .needs_scalar_block_layout = volume::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &volume::FRAGMENT_REFLECTION,
         },
         .color_formats   = color_formats[..],
         .debug_name      = "volume_texture",

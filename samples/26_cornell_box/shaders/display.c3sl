@@ -1,0 +1,31 @@
+module cornell_box::display;
+import c3sl, gpu, gpu::shader, std::math, cornell_box::abi;
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<2>] uv       @Location(0);
+}
+
+fn Varyings vertex(uint vertex_index @VertexIndex) @Vertex {
+    float[<2>][3] positions = {
+        { -1.0f, -1.0f },
+        { 3.0f, -1.0f },
+        { -1.0f, 3.0f },
+    };
+    float[<2>] position = positions[vertex_index];
+    return {
+        .position = { position.x, position.y, 0.0f, 1.0f },
+        .uv       = position * 0.5f + 0.5f,
+    };
+}
+
+fn float[<4>] fragment(
+    GraphicsPush{DisplayRoot, DisplayRoot} push @Push,
+    float[<2>] uv @Location(0),
+) @Fragment {
+    DisplayRoot root = push.fragment_root.load();
+    float[<3>] linear_color = shader::sample_2d_implicit(root.output_texture, root.heap_sampler, uv).xyz;
+    float[<3>] mapped = linear_color / (linear_color + 1.0f);
+    float[<3>] encoded = math::pow(mapped, (float[<3>]){ 1.0f / 2.2f, 1.0f / 2.2f, 1.0f / 2.2f });
+    return { encoded.x, encoded.y, encoded.z, 1.0f };
+}

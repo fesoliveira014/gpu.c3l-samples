@@ -1,0 +1,16 @@
+module compressed_textures::abi;
+import c3sl, gpu;
+
+<* One quad corner: the position in xyz, then the uv in xy. *>
+struct QuadVertex {
+    float[<4>] position;
+    float[<4>] uv;
+}
+
+struct SceneRoot {
+    c3sl::Mat4f        view_proj;
+    GpuPtr{QuadVertex} vertices;
+    TextureIndex       color_tex;
+    TextureIndex       gray_tex;
+    SamplerIndex       trilinear;
+}

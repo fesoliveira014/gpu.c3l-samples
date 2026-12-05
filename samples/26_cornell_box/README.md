@@ -25,6 +25,12 @@ It demonstrates:
 - mouse-look, WASD plus Q/E movement, resize handling, and accumulation reset
   without rebuilding static acceleration structures.
 
+`shaders/abi.c3i` declares the two root records one time. The program and the
+c3sl shaders `shaders/cornell.c3sl` (ray generation and closest hit),
+`shaders/radiance.c3sl` and `shaders/shadow.c3sl` (the miss shaders), and
+`shaders/display.c3sl` (the display pass) read the same declaration.
+`shaders/common.c3sl` holds the random numbers and the wall colors.
+
 ```sh
 python3 scripts/build_shaders.py
 c3c build cornell_box

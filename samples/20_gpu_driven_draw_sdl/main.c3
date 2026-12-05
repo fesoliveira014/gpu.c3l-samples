@@ -7,18 +7,14 @@ import sample_capture;
 import sample_frame_upload;
 import sample_window;
 import std::io;
-
-const char[*] BUILD_SPIRV = $embed("shaders/build_draws.comp.spv");
-const char[*] VERT_SPIRV  = $embed("shaders/gpu_driven.vert.spv");
-const char[*] FRAG_SPIRV  = $embed("shaders/gpu_driven.frag.spv");
+import gpu_driven_draw_sdl::abi;
+import gpu_driven_draw_sdl::build_draws;
+import gpu_driven_draw_sdl::gpu_driven;
 
 const uint GRID = 16;
 const uint INSTANCES = GRID * GRID;
-$assert INSTANCE_STRIDE == Instance::size;
-$assert DRAW_ROOT_STRIDE == DrawRoot::size;
-$assert FRAGMENT_ROOT_STRIDE == FragmentRoot::size;
 
-const usz INSTANCE_UPLOAD_BYTES = INSTANCES * Instance::size;
+const usz INSTANCE_UPLOAD_BYTES = INSTANCES * abi::Instance::size;
 const usz CORNER_UPLOAD_BYTES = 4 * 8;
 const usz INDEX_UPLOAD_BYTES = 6 * uint::size;
 const usz ARGS_UPLOAD_OFFSET =
@@ -33,13 +29,13 @@ const usz COUNT_UPLOAD_OFFSET =
 const usz DRAW_ROOTS_UPLOAD_OFFSET =
     ((COUNT_UPLOAD_OFFSET + uint::size + 15) / 16) * 16;
 $assert DRAW_ROOTS_UPLOAD_OFFSET % 16 == 0;
-const usz DRAW_ROOTS_UPLOAD_BYTES = INSTANCES * DrawRoot::size;
+const usz DRAW_ROOTS_UPLOAD_BYTES = INSTANCES * abi::DrawRoot::size;
 const usz FRAGMENT_ROOTS_UPLOAD_OFFSET =
     ((DRAW_ROOTS_UPLOAD_OFFSET + DRAW_ROOTS_UPLOAD_BYTES + 15) / 16) * 16;
-const usz FRAGMENT_ROOTS_UPLOAD_BYTES = INSTANCES * FragmentRoot::size;
+const usz FRAGMENT_ROOTS_UPLOAD_BYTES = INSTANCES * abi::FragmentRoot::size;
 const usz BUILD_ROOT_UPLOAD_OFFSET =
     ((FRAGMENT_ROOTS_UPLOAD_OFFSET + FRAGMENT_ROOTS_UPLOAD_BYTES + 15) / 16) * 16;
-const usz UPLOAD_BYTES_PER_SLOT = BUILD_ROOT_UPLOAD_OFFSET + BuildRoot::size;
+const usz UPLOAD_BYTES_PER_SLOT = BUILD_ROOT_UPLOAD_OFFSET + abi::BuildRoot::size;
 const uint GENERATED_CONCURRENT_LISTS = sample_frame_upload::FRAME_UPLOAD_SLOT_COUNT;
 $assert UPLOAD_BYTES_PER_SLOT == 31896;
 
@@ -102,9 +98,11 @@ fn void? run(sample_args::Options options) {
     bool use_count = !use_generated && caps.draw_indirect_count;
     gpu::ComputePipelineDesc build_desc = {
         .shader = {
-            .spirv       = BUILD_SPIRV[..],
-            .entry_point = "main",
-            .debug_name  = "build_draws",
+            .spirv                     = build_draws::COMPUTE_SPIRV[..],
+            .entry_point               = build_draws::COMPUTE,
+            .needs_scalar_block_layout = build_draws::COMPUTE_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &build_draws::COMPUTE_REFLECTION,
+            .debug_name                = "build_draws",
         },
         .debug_name = "build_draws",
     };
@@ -117,14 +115,18 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GraphicsPipelineDesc pipe_desc = {
         .vertex_shader   = {
-            .spirv       = VERT_SPIRV[..],
-            .entry_point = "main",
-            .debug_name  = "gpu_driven_vert",
+            .spirv                     = gpu_driven::VERTEX_SPIRV[..],
+            .entry_point               = gpu_driven::VERTEX,
+            .needs_scalar_block_layout = gpu_driven::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &gpu_driven::VERTEX_REFLECTION,
+            .debug_name                = "gpu_driven_vert",
         },
         .fragment_shader = {
-            .spirv       = FRAG_SPIRV[..],
-            .entry_point = "main",
-            .debug_name  = "gpu_driven_frag",
+            .spirv                     = gpu_driven::FRAGMENT_SPIRV[..],
+            .entry_point               = gpu_driven::FRAGMENT,
+            .needs_scalar_block_layout = gpu_driven::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &gpu_driven::FRAGMENT_REFLECTION,
+            .debug_name                = "gpu_driven_frag",
         },
         .color_formats   = color_formats[..],
         .debug_name      = "gpu_driven_draw",
@@ -243,10 +245,10 @@ fn void? run(sample_args::Options options) {
 
         gpu::GpuSpan instances_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload_batch,
-            size:      INSTANCES * Instance::size,
+            size:      INSTANCES * abi::Instance::size,
             alignment: 16,
         )!;
-        Instance* instances = (Instance*)gpu::get_span_mapping(device, instances_span).ptr;
+        abi::Instance* instances = (abi::Instance*)gpu::get_span_mapping(device, instances_span).ptr;
         for (uint y = 0; y < GRID; y++) {
             for (uint x = 0; x < GRID; x++) {
                 uint i = y * GRID + x;
@@ -311,13 +313,13 @@ fn void? run(sample_args::Options options) {
             size:      DRAW_ROOTS_UPLOAD_BYTES,
             alignment: 16,
         )!;
-        DrawRoot* draw_roots = (DrawRoot*)gpu::get_span_mapping(
+        abi::DrawRoot* draw_roots = (abi::DrawRoot*)gpu::get_span_mapping(
             device,
             draw_roots_span,
         ).ptr;
         draw_roots[0] = {
-            .corners_gpu   = corners_address,
-            .instances_gpu = instances_address,
+            .corners   = { corners_address },
+            .instances = { instances_address },
         };
         gpu::GpuAddress draw_roots_address = gpu::get_span_address(
             device,
@@ -329,7 +331,7 @@ fn void? run(sample_args::Options options) {
             size:      FRAGMENT_ROOTS_UPLOAD_BYTES,
             alignment: 16,
         )!;
-        FragmentRoot* fragment_roots = (FragmentRoot*)gpu::get_span_mapping(
+        abi::FragmentRoot* fragment_roots = (abi::FragmentRoot*)gpu::get_span_mapping(
             device,
             fragment_roots_span,
         ).ptr;
@@ -341,24 +343,24 @@ fn void? run(sample_args::Options options) {
 
         gpu::GpuSpan build_root_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload_batch,
-            size:      BuildRoot::size,
+            size:      abi::BuildRoot::size,
             alignment: 16,
         )!;
-        BuildRoot* build_root = (BuildRoot*)gpu::get_span_mapping(
+        abi::BuildRoot* build_root = (abi::BuildRoot*)gpu::get_span_mapping(
             device,
             build_root_span,
         ).ptr;
         *build_root = {
-            .instances_gpu                = instances_address,
-            .args_gpu                     = args_address,
-            .generated_records_gpu        = generated_records_address,
-            .generated_draw_roots_gpu     = draw_roots_address,
-            .generated_fragment_roots_gpu = fragment_roots_address,
-            .count_gpu                    = count_address,
-            .corners_gpu                  = corners_address,
-            .instance_count               = INSTANCES,
-            .time                         = time,
-            .use_generated                = use_generated ? 1 : 0,
+            .instances                = { instances_address },
+            .args                     = { args_address },
+            .generated_records        = { generated_records_address },
+            .generated_draw_roots     = { draw_roots_address },
+            .generated_fragment_roots = { fragment_roots_address },
+            .count                    = { count_address },
+            .corners                  = { corners_address },
+            .instance_count           = INSTANCES,
+            .time                     = time,
+            .use_generated            = use_generated ? 1 : 0,
         };
         gpu::GpuAddress build_root_address = gpu::get_span_address(
             device,
@@ -372,7 +374,7 @@ fn void? run(sample_args::Options options) {
         gpu::cmd_dispatch(
             commands: &cmd,
             root:     build_root_address,
-            groups:   { (INSTANCES + BUILD_WORKGROUP - 1) / BUILD_WORKGROUP, 1, 1 },
+            groups:   { (INSTANCES + abi::BUILD_WORKGROUP - 1) / abi::BUILD_WORKGROUP, 1, 1 },
         )!;
 
         gpu::Barrier indirect_ready = {

@@ -1,0 +1,27 @@
+module frustum_culling::scene;
+import c3sl, gpu, frustum_culling::abi;
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<3>] color    @Location(0);
+}
+
+fn Varyings vertex(
+    GraphicsPush{SceneDrawRoot, SceneDrawRoot} push @Push,
+    uint vertex_index @VertexIndex,
+    uint draw_index @DrawIndex,
+) @Vertex {
+    SceneDrawRoot root = push.vertex_root.load();
+    Instance instance = root.instances[draw_index];
+    float[<4>] corner = root.vertices[vertex_index];
+    float[<3>] world = instance.center_radius.xyz + corner.xyz * abi::CUBE_HALF;
+    float[<4>] position = { world.x, world.y, world.z, 1.0f };
+    return {
+        .position = root.view_proj * position,
+        .color    = instance.color.xyz * corner.w,
+    };
+}
+
+fn float[<4>] fragment(float[<3>] color @Location(0)) @Fragment {
+    return { color.x, color.y, color.z, 1.0f };
+}

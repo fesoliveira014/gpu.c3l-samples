@@ -4,10 +4,10 @@ Standalone consumers of [`gpu.c3l`](https://github.com/fesoliveira014/gpu.c3l),
 vendored at [v0.8.0](https://github.com/fesoliveira014/gpu.c3l/releases/tag/v0.8.0)
 as a pinned submodule. Samples live under `samples/`, numbered in order of
 complexity from `01_minimal_triangle` to `26_cornell_box`; later samples assume
-the concepts of earlier ones. Each sample owns its GLSL shaders and its shader
-types: a C3 file and a GLSL file, written by hand, that declare the same types.
-`scripts/build_shaders.py` runs the library's `gpu_shaders` tool over every
-sample to compile the shaders. Code shared between samples lives in `shared/`.
+the concepts of earlier ones. Each sample owns its shaders, written in
+[c3sl](https://github.com/fesoliveira014/c3sl), and declares its shader types
+one time: the program and the shaders read the same file (see
+[Shaders](#shaders)). Code shared between samples lives in `shared/`.
 
 ## Setup
 
@@ -20,7 +20,6 @@ python3 lib/gpu.c3l/scripts/fetch_vma_libs.py
 Requirements:
 
 - `c3c` 0.8.6
-- `glslc` from the Vulkan SDK or shaderc
 - A Vulkan 1.3 loader and driver; lavapipe works for headless samples
 - SDL3 and a window system for windowed samples
 
@@ -75,6 +74,11 @@ c3c build root_pointer_compute
 ./build/root_pointer_compute
 ```
 
+`scripts/build_shaders.py` builds the c3sl compiler, `c3slc`, from the c3sl
+checkout that `gpu.c3l` pins (`lib/gpu.c3l/lib/c3sl`), then compiles the
+shaders of every sample. Run it before the first build and after each shader
+change.
+
 Windowed samples accept `--frames N` for an automatic smoke-test exit and
 `--no-vsync` for MAILBOX presentation:
 
@@ -90,6 +94,36 @@ loop.
 `minimal_triangle` is the exception to both rules. It takes no flags, waits for
 each frame's completion, and acquires without a timeout. It also skips
 validation layers and resize recovery. Close its window to exit.
+
+## Shaders
+
+A sample keeps its shaders in `shaders/`:
+
+- `abi.c3i` declares the constants, records, and root structs that the program
+  and the shaders share, as the module `<target>::abi`. `c3c` reads it for the
+  program, and `c3slc` reads it for the shaders, so each type exists one time.
+- `<stem>.c3sl` is one shader module, `<target>::<stem>`, with one entry point
+  for each stage, such as `vertex` and `fragment`.
+- `generated/` holds what `c3slc` writes: one SPIR-V file for each entry
+  point, and one C3 binding for each shader module. The binding embeds the
+  SPIR-V and checks with `$assert` that `c3c` lays out each shared type as the
+  shader reads it. Git ignores this folder.
+
+The program takes the shader from the binding:
+
+```c3
+gpu::ShaderDesc vertex_shader = {
+    .spirv                     = cube::VERTEX_SPIRV[..],
+    .entry_point               = cube::VERTEX,
+    .needs_scalar_block_layout = cube::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+    .reflection                = &cube::VERTEX_REFLECTION,
+};
+```
+
+A `.c3sl` file is valid C3. `python3 scripts/build_shaders.py --check` also
+runs the C3 type checker over the shader files of every sample. The shader
+contract of `gpu.c3l` (the push header, root records, and the texture heap) is
+in its [shader ABI](https://github.com/fesoliveira014/gpu.c3l/blob/v0.8.0/docs/shader_abi.md).
 
 ## Smoke matrix
 

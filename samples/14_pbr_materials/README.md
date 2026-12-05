@@ -7,7 +7,8 @@ and metallic response varies by row.
 
 It demonstrates:
 
-- Generated `MaterialIndex`, `SphereInstance`, and `Material` ABI types.
+- `MaterialIndex`, `SphereInstance`, and `Material` declared one time in `shaders/abi.c3i`,
+  which the program and the c3sl shaders both read.
 - Root-addressed instance and material tables in `CPU_WRITE` allocations.
 - Per-material bindless `TextureIndex` selection.
 - Cook-Torrance shading and a CPU-generated non-indexed sphere mesh.

@@ -1,0 +1,35 @@
+module present_mode_explorer::testcard;
+import c3sl, gpu, present_mode_explorer::abi;
+import std::math;
+
+const float[<3>] PHASE = { 0.0f, 2.094f, 4.189f };
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<2>] uv       @Location(0);
+}
+
+fn Varyings vertex(uint vertex_index @VertexIndex) @Vertex {
+    float[<2>] corner = { (float)((vertex_index << 1) & 2), (float)(vertex_index & 2) };
+    return {
+        .position = { corner.x * 2.0f - 1.0f, corner.y * 2.0f - 1.0f, 0.0f, 1.0f },
+        .uv       = corner,
+    };
+}
+
+fn float[<4>] fragment(
+    GraphicsPush{ExplorerRoot, ExplorerRoot} push @Push,
+    float[<2>] uv @Location(0),
+) @Fragment {
+    ExplorerRoot root = push.fragment_root.load();
+    float t = root.params.x;
+    float[<3>] grad = math::cos(t + uv.xyx * 3.0f + PHASE) * 0.4f + 0.5f;
+    float bar_half = 8.0f / root.params.z;
+    float in_bar = c3sl::step(math::abs(uv.x - root.params.y), bar_half);
+    float[<3>] white = { 1.0f, 1.0f, 1.0f };
+    float[<3>] color = grad * (1.0f - in_bar) + white * in_bar;
+    float inverse_gamma = 1.0f / 2.2f;
+    float[<3>] exponent = { inverse_gamma, inverse_gamma, inverse_gamma };
+    float[<3>] encoded = math::pow(color, exponent);
+    return { encoded.x, encoded.y, encoded.z, 1.0f };
+}

@@ -1,0 +1,35 @@
+module compressed_textures::quad;
+import c3sl, gpu, gpu::shader, compressed_textures::abi;
+
+const uint QUAD_VERTICES = 6;
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<2>] uv       @Location(0);
+    uint       quad     @Location(1) @Flat;
+}
+
+fn Varyings vertex(GraphicsPush{SceneRoot, SceneRoot} push @Push, uint vertex_index @VertexIndex) @Vertex {
+    SceneRoot root = push.vertex_root.load();
+    QuadVertex corner = root.vertices[vertex_index];
+    float[<4>] position = { corner.position.x, corner.position.y, corner.position.z, 1.0f };
+    return {
+        .position = root.view_proj * position,
+        .uv       = corner.uv.xy,
+        .quad     = vertex_index / QUAD_VERTICES,
+    };
+}
+
+fn float[<4>] fragment(
+    GraphicsPush{SceneRoot, SceneRoot} push @Push,
+    float[<2>] uv @Location(0),
+    uint quad @Location(1) @Flat,
+) @Fragment {
+    SceneRoot root = push.fragment_root.load();
+    if (quad == 0) {
+        float[<4>] color = shader::sample_2d_implicit(root.color_tex, root.trilinear, uv);
+        return { color.x, color.y, color.z, 1.0f };
+    }
+    float height = shader::sample_2d_implicit(root.gray_tex, root.trilinear, uv).x;
+    return { height, height, height, 1.0f };
+}

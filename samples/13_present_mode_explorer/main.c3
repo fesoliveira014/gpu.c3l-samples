@@ -7,9 +7,8 @@ import sample_frame_upload;
 import sample_window;
 import std::io;
 import std::time;
-
-const char[*] CARD_VERT_SPIRV = $embed("shaders/testcard.vert.spv");
-const char[*] CARD_FRAG_SPIRV = $embed("shaders/testcard.frag.spv");
+import present_mode_explorer::abi;
+import present_mode_explorer::testcard;
 
 const uint WARMUP_FRAMES = 10;
 const long DEFAULT_FRAMES_PER_MODE = 120;
@@ -279,12 +278,16 @@ fn void? run(sample_args::Options options) {
     pipeline.color_targets[0] = gpu::color_blend_disabled();
     pipeline.desc = (gpu::GraphicsPipelineDesc){
         .vertex_shader   = {
-            .spirv       = CARD_VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = testcard::VERTEX_SPIRV[..],
+            .entry_point               = testcard::VERTEX,
+            .needs_scalar_block_layout = testcard::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &testcard::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = CARD_FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = testcard::FRAGMENT_SPIRV[..],
+            .entry_point               = testcard::FRAGMENT,
+            .needs_scalar_block_layout = testcard::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &testcard::FRAGMENT_REFLECTION,
         },
         .color_formats   = pipeline.color_formats[..],
         .debug_name      = "testcard",

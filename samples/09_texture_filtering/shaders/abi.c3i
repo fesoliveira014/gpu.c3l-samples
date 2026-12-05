@@ -1,0 +1,19 @@
+module texture_filtering::abi;
+import c3sl, gpu;
+
+<* One plane corner: the position in xyz, then the uv in xy. *>
+struct PlaneVertex {
+    float[<4>] position;
+    float[<4>] uv;
+}
+
+struct FilterRoot {
+    c3sl::Mat4f         view_proj;
+    GpuPtr{PlaneVertex} vertices;
+    TextureIndex        checker;
+    SamplerIndex        nearest_smp;
+    SamplerIndex        bilinear_smp;
+    SamplerIndex        trilinear_smp;
+    SamplerIndex        aniso_smp;
+    float               strip_width;
+}

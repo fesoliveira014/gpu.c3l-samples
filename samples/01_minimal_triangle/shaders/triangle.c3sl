@@ -1,0 +1,19 @@
+module minimal_triangle::triangle;
+import c3sl;
+
+const float[<2>][3] POSITIONS = { { 0.0f, -0.5f }, { 0.5f, 0.5f }, { -0.5f, 0.5f } };
+const float[<3>][3] COLORS = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<3>] color    @Location(0);
+}
+
+fn Varyings vertex(uint vertex_index @VertexIndex) @Vertex {
+    float[<2>] p = POSITIONS[vertex_index];
+    return { .position = { p.x, p.y, 0.0f, 1.0f }, .color = COLORS[vertex_index] };
+}
+
+fn float[<4>] fragment(float[<3>] color @Location(0)) @Fragment {
+    return { color.x, color.y, color.z, 1.0f };
+}

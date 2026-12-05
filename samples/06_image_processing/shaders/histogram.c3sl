@@ -1,0 +1,13 @@
+module image_processing::histogram;
+import std::atomic, std::math, c3sl, gpu, gpu::shader, image_processing::abi;
+
+fn void compute(ComputePush{HistogramRoot} push @Push, uint[<3>] id @GlobalInvocationId)
+    @Compute @LocalSize(abi::GEN_TILE, abi::GEN_TILE, 1) {
+    HistogramRoot root = push.root.load();
+    if (id.x >= root.size || id.y >= root.size) return;
+
+    float[<4>] c = shader::load_storage(root.src, { (int)id.x, (int)id.y });
+    float luma = c.x * 0.2126f + c.y * 0.7152f + c.z * 0.0722f;
+    uint bin = math::min((uint)(luma * (float)abi::HISTOGRAM_BINS), abi::HISTOGRAM_BINS - 1u);
+    atomic::fetch_add(&root.bins[bin], 1u);
+}

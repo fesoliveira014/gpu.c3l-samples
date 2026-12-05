@@ -1,5 +1,8 @@
 module deferred_shading;
 
+import deferred_shading::abi;
+import deferred_shading::geometry;
+import deferred_shading::resolve;
 import gpu;
 import gpu::util;
 import sample_args;
@@ -10,15 +13,11 @@ import sample_window;
 import std::io;
 import std::math;
 
-const char[*] GEOM_VERT_SPIRV    = $embed("shaders/geometry.vert.spv");
-const char[*] GEOM_FRAG_SPIRV    = $embed("shaders/geometry.frag.spv");
-const char[*] RESOLVE_VERT_SPIRV = $embed("shaders/resolve.vert.spv");
-const char[*] RESOLVE_FRAG_SPIRV = $embed("shaders/resolve.frag.spv");
 
 const uint CUBE_VERTEX_COUNT = 36;
 const uint INSTANCE_COUNT = 9;
 const usz UPLOAD_BYTES_PER_SLOT =
-    LIGHT_COUNT * 32 + GeometryRoot::size + ResolveRoot::size;
+    abi::LIGHT_COUNT * Light::size + GeometryRoot::size + ResolveRoot::size;
 
 struct CubeFace {
     float[<3>] normal;
@@ -89,8 +88,8 @@ fn void write_instances(float* out) {
 }
 
 fn void write_lights(float* out, float time) {
-    for (uint i = 0; i < LIGHT_COUNT; i++) {
-        float phase = (float)i / LIGHT_COUNT * 6.2831853f;
+    for (uint i = 0; i < abi::LIGHT_COUNT; i++) {
+        float phase = (float)i / abi::LIGHT_COUNT * 6.2831853f;
         float orbit_radius = 3.0f + 3.5f * (float)(i % 4) / 4.0f;
         float speed = 0.4f + 0.15f * (float)(i % 3);
         float angle = phase + time * speed;
@@ -106,10 +105,8 @@ fn void write_lights(float* out, float time) {
     }
 }
 
-fn void write_matrix(gpu::Vec4f* columns, sample_camera::Mat4 m) {
-    for (uint c = 0; c < 4; c++) {
-        columns[c] = { m[c * 4], m[c * 4 + 1], m[c * 4 + 2], m[c * 4 + 3] };
-    }
+fn void write_matrix(gpu::Mat4f* out, sample_camera::Mat4 m) {
+    for (uint i = 0; i < 16; i++) out.m[i] = m[i];
 }
 
 struct GBuffer {
@@ -292,12 +289,16 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GraphicsPipelineDesc geom_pd = {
         .vertex_shader   = {
-            .spirv       = GEOM_VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = geometry::VERTEX_SPIRV[..],
+            .entry_point               = geometry::VERTEX,
+            .needs_scalar_block_layout = geometry::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &geometry::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = GEOM_FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = geometry::FRAGMENT_SPIRV[..],
+            .entry_point               = geometry::FRAGMENT,
+            .needs_scalar_block_layout = geometry::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &geometry::FRAGMENT_REFLECTION,
         },
         .color_formats   = gbuffer_formats[..],
         .depth_format    = gpu::Format.D32_FLOAT,
@@ -312,12 +313,16 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GraphicsPipelineDesc resolve_pd = {
         .vertex_shader   = {
-            .spirv       = RESOLVE_VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = resolve::VERTEX_SPIRV[..],
+            .entry_point               = resolve::VERTEX,
+            .needs_scalar_block_layout = resolve::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &resolve::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = RESOLVE_FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = resolve::FRAGMENT_SPIRV[..],
+            .entry_point               = resolve::FRAGMENT,
+            .needs_scalar_block_layout = resolve::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &resolve::FRAGMENT_REFLECTION,
         },
         .color_formats   = swap_formats[..],
         .debug_name      = "resolve_pass",
@@ -402,7 +407,7 @@ fn void? run(sample_args::Options options) {
         };
         gpu::GpuSpan lights_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload_batch,
-            size:      LIGHT_COUNT * 32,
+            size:      abi::LIGHT_COUNT * Light::size,
             alignment: 16,
         )!;
         write_lights((float*)gpu::get_span_mapping(device, lights_span).ptr, (float)frame / 60.0f);
@@ -414,9 +419,9 @@ fn void? run(sample_args::Options options) {
             alignment: 16,
         )!;
         GeometryRoot* geom_root = (GeometryRoot*)gpu::get_span_mapping(device, geom_span).ptr;
-        write_matrix(&geom_root.view_proj_c0, view_proj);
-        geom_root.vertex_gpu    = vertex_address;
-        geom_root.instances_gpu = instances_address;
+        write_matrix(&geom_root.view_proj, view_proj);
+        geom_root.vertices  = { vertex_address };
+        geom_root.instances = { instances_address };
         gpu::GpuAddress geometry_root_address = gpu::get_span_address(device, geom_span);
 
         float[<3>] cam_pos = camera.position();
@@ -427,12 +432,12 @@ fn void? run(sample_args::Options options) {
         )!;
         ResolveRoot* resolve_root = (ResolveRoot*)gpu::get_span_mapping(device, resolve_span).ptr;
         resolve_root.camera_pos      = { cam_pos[0], cam_pos[1], cam_pos[2], 1.0f };
-        resolve_root.lights_gpu      = lights_address;
+        resolve_root.lights           = { lights_address };
         resolve_root.albedo_target   = gbuffer.albedo_index;
         resolve_root.normal_target   = gbuffer.normal_index;
         resolve_root.position_target = gbuffer.position_index;
         resolve_root.gbuffer_sampler = gbuffer_sampler;
-        resolve_root.light_count     = LIGHT_COUNT;
+        resolve_root.light_count     = abi::LIGHT_COUNT;
         gpu::GpuAddress resolve_root_address = gpu::get_span_address(device, resolve_span);
         sample_frame_upload::flush_frame_upload(&upload_batch)!;
 

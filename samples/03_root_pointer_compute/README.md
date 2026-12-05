@@ -11,8 +11,8 @@ or binding numbers.
 3. Dispatch once and order the output against host reads.
 4. Invalidate the output mapping and verify all 256 values.
 
-`root_pointer_abi.c3` declares the root for C3, and
-`shaders/generated/root_pointer_abi.glsl` declares the same layout for GLSL.
+`shaders/abi.c3i` declares the root one time. The program and the c3sl
+shader `shaders/root_pointer.c3sl` read the same declaration.
 
 ## Run
 

@@ -3,8 +3,8 @@ module texture_streaming;
 import gpu;
 import gpu::util;
 import std::io;
-
-const char[*] PROBE_SPIRV = $embed("shaders/probe.comp.spv");
+import texture_streaming::abi;
+import texture_streaming::probe;
 
 const uint TEX_SIZE = 8;
 const usz TEXEL_BYTES = 4;
@@ -45,9 +45,9 @@ fn void? run() {
     defer util::destroy_device_context(&context);
     gpu::Device* device = &context.device;
 
-    gpu::TextureIndexRange range = gpu::reserve_texture_indices(device, SLOT_COUNT)!;
+    gpu::TextureIndexRange range = gpu::reserve_texture_indices(device, abi::SLOT_COUNT)!;
     io::printfn("reserved %d texture slots at index %d", range.count, range.base.value);
-    if (range.count != SLOT_COUNT) return gpu::INVALID_RESOURCE_STATE~;
+    if (range.count != abi::SLOT_COUNT) return gpu::INVALID_RESOURCE_STATE~;
 
     gpu::TextureDesc tex_desc = {
         .width  = TEX_SIZE,
@@ -56,22 +56,22 @@ fn void? run() {
         .usage  = { .sampled, .transfer_dst },
         .access = { .compute },
     };
-    gpu::TextureHandle[SLOT_COUNT][GENERATION_COUNT] textures;
+    gpu::TextureHandle[abi::SLOT_COUNT][GENERATION_COUNT] textures;
     for (uint g = 0; g < GENERATION_COUNT; g++) {
-        for (uint i = 0; i < SLOT_COUNT; i++) {
+        for (uint i = 0; i < abi::SLOT_COUNT; i++) {
             textures[g][i] = gpu::create_texture(device, &tex_desc)!;
         }
     }
     defer {
         for (uint g = 0; g < GENERATION_COUNT; g++) {
-            for (uint i = 0; i < SLOT_COUNT; i++) (void)gpu::destroy_texture(device, textures[g][i]);
+            for (uint i = 0; i < abi::SLOT_COUNT; i++) (void)gpu::destroy_texture(device, textures[g][i]);
         }
     }
 
     check_general_region(device, textures[0][0], range)!;
 
     gpu::AllocationDesc staging_desc = {
-        .size         = GENERATION_COUNT * SLOT_COUNT * TEXTURE_BYTES,
+        .size         = GENERATION_COUNT * abi::SLOT_COUNT * TEXTURE_BYTES,
         .memory_class = gpu::MemoryClass.CPU_WRITE,
         .access       = { .compute },
         .debug_name   = "streaming_staging",
@@ -80,9 +80,9 @@ fn void? run() {
     gpu::GpuAllocation staging_allocation = staging.span.allocation();
     defer (void)gpu::free_allocation(device, &staging_allocation);
     for (uint g = 0; g < GENERATION_COUNT; g++) {
-        for (uint i = 0; i < SLOT_COUNT; i++) {
+        for (uint i = 0; i < abi::SLOT_COUNT; i++) {
             char[4] color = generation_color(g, i);
-            usz base = (usz)(g * SLOT_COUNT + i) * TEXTURE_BYTES;
+            usz base = (usz)(g * abi::SLOT_COUNT + i) * TEXTURE_BYTES;
             for (usz t = 0; t < TEX_SIZE * TEX_SIZE; t++) {
                 staging.bytes[base + t * TEXEL_BYTES : TEXEL_BYTES][..] = color[..];
             }
@@ -106,7 +106,7 @@ fn void? run() {
     gpu::SamplerIndex sampler = gpu::intern_sampler(device, &sampler_desc)!;
 
     gpu::AllocationDesc output_desc = {
-        .size         = SLOT_COUNT * PROBE_RESULT_BYTES,
+        .size         = abi::SLOT_COUNT * PROBE_RESULT_BYTES,
         .memory_class = gpu::MemoryClass.CPU_READ,
         .access       = { .compute },
         .debug_name   = "streaming_output",
@@ -116,7 +116,7 @@ fn void? run() {
     defer (void)gpu::free_allocation(device, &output_allocation);
 
     gpu::AllocationDesc root_desc = {
-        .size         = StreamRoot::size,
+        .size         = abi::StreamRoot::size,
         .memory_class = gpu::MemoryClass.CPU_WRITE_GPU_LOCAL,
         .access       = { .compute },
         .debug_name   = "streaming_root",
@@ -130,17 +130,22 @@ fn void? run() {
         root_info.device_local,
         root_info.coherent,
     );
-    StreamRoot* root_record = (StreamRoot*)root.bytes.ptr;
+    abi::StreamRoot* root_record = (abi::StreamRoot*)root.bytes.ptr;
     *root_record = {
-        .output_gpu    = output.address,
+        .output        = { output.address },
         .base          = range.base,
         .sampler_index = sampler,
-        .count         = SLOT_COUNT,
+        .count         = abi::SLOT_COUNT,
     };
     gpu::flush_mapped_span(device, root.span)!;
 
     gpu::ComputePipelineDesc pipe_desc = {
-        .shader = { .spirv = PROBE_SPIRV[..], .entry_point = "main" },
+        .shader = {
+            .spirv                     = probe::COMPUTE_SPIRV[..],
+            .entry_point               = probe::COMPUTE,
+            .needs_scalar_block_layout = probe::COMPUTE_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &probe::COMPUTE_REFLECTION,
+        },
     };
     gpu::PipelineHandle pipeline = gpu::create_compute_pipeline(device, &pipe_desc)!;
     defer (void)gpu::destroy_pipeline(device, pipeline);
@@ -153,8 +158,8 @@ fn void? run() {
         .output_span = output.span,
     };
 
-    gpu::TextureView[SLOT_COUNT] views;
-    for (uint i = 0; i < SLOT_COUNT; i++) {
+    gpu::TextureView[abi::SLOT_COUNT] views;
+    for (uint i = 0; i < abi::SLOT_COUNT; i++) {
         views[i] = gpu::create_texture_view_at(
             device:  device,
             slot:    slot_index(range, i),
@@ -163,10 +168,10 @@ fn void? run() {
         )!;
         if (views[i].index.value != range.base.value + i) return gpu::INVALID_RESOURCE_STATE~;
     }
-    uint[SLOT_COUNT] expected = { 0, 0, 0, 0 };
+    uint[abi::SLOT_COUNT] expected = { 0, 0, 0, 0 };
     probe_slots(&probe, &expected, "generation A published into reserved slots")!;
 
-    for (uint i = 0; i < SLOT_COUNT; i++) {
+    for (uint i = 0; i < abi::SLOT_COUNT; i++) {
         gpu::update_texture_view(
             device:  device,
             view:    &views[i],
@@ -189,7 +194,7 @@ fn void? run() {
     expected = { 0, 1, 1, 1 };
     probe_slots(&probe, &expected, "slot 0 republished after destroy")!;
 
-    for (uint i = 0; i < SLOT_COUNT; i++) gpu::destroy_texture_view(device, views[i]);
+    for (uint i = 0; i < abi::SLOT_COUNT; i++) gpu::destroy_texture_view(device, views[i]);
     gpu::release_texture_indices(device, range)!;
     io::printn("reservation released");
 }
@@ -223,7 +228,7 @@ fn void? upload_textures(
     gpu::Device* device,
     gpu::CommandAllocator* allocator,
     gpu::GpuSpan staging,
-    gpu::TextureHandle[SLOT_COUNT][GENERATION_COUNT]* textures,
+    gpu::TextureHandle[abi::SLOT_COUNT][GENERATION_COUNT]* textures,
 ) {
     gpu::CommandList cmd = gpu::begin_commands(allocator)!;
     defer (void)gpu::discard_commands(&cmd);
@@ -233,7 +238,7 @@ fn void? upload_textures(
         .access = { .write },
     };
     for (uint g = 0; g < GENERATION_COUNT; g++) {
-        for (uint i = 0; i < SLOT_COUNT; i++) {
+        for (uint i = 0; i < abi::SLOT_COUNT; i++) {
             gpu::TextureHandle texture = (*textures)[g][i];
             gpu::TextureBarrier to_dst = gpu::texture_transition(
                 texture: texture,
@@ -242,7 +247,7 @@ fn void? upload_textures(
             );
             gpu::cmd_texture_barrier(&cmd, &to_dst)!;
             gpu::BufferTextureCopyDesc copy = {
-                .src     = staging.subspan((usz)(g * SLOT_COUNT + i) * TEXTURE_BYTES, TEXTURE_BYTES),
+                .src     = staging.subspan((usz)(g * abi::SLOT_COUNT + i) * TEXTURE_BYTES, TEXTURE_BYTES),
                 .texture = texture,
             };
             gpu::cmd_copy_buffer_to_texture(&cmd, &copy)!;
@@ -261,7 +266,7 @@ fn void? upload_textures(
     gpu::wait_completion(done, ulong::max)!;
 }
 
-fn void? probe_slots(Probe* probe, uint[SLOT_COUNT]* expected_generation, String label) {
+fn void? probe_slots(Probe* probe, uint[abi::SLOT_COUNT]* expected_generation, String label) {
     gpu::CommandList cmd = gpu::begin_commands(probe.allocator)!;
     defer (void)gpu::discard_commands(&cmd);
     gpu::cmd_bind_pipeline(&cmd, probe.pipeline)!;
@@ -280,7 +285,7 @@ fn void? probe_slots(Probe* probe, uint[SLOT_COUNT]* expected_generation, String
     gpu::invalidate_mapped_span(probe.device, probe.output_span)!;
 
     gpu::Vec4f* results = (gpu::Vec4f*)gpu::get_span_mapping(probe.device, probe.output_span).ptr;
-    for (uint i = 0; i < SLOT_COUNT; i++) {
+    for (uint i = 0; i < abi::SLOT_COUNT; i++) {
         char[4] want = generation_color((*expected_generation)[i], i);
         gpu::Vec4f got = results[i];
         for (uint c = 0; c < 4; c++) {

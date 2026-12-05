@@ -1,0 +1,61 @@
+module shadow_mapping::scene;
+import c3sl, gpu, gpu::shader, shadow_mapping::abi;
+
+const float AMBIENT = 0.22f;
+
+struct Varyings {
+    float[<4>] position      @Position;
+    float[<3>] world         @Location(0);
+    float[<3>] color         @Location(1);
+    float      lambert_base  @Location(2);
+}
+
+fn Varyings vertex(
+    GraphicsPush{ScenePassRoot, ScenePassRoot} push @Push,
+    uint vertex_index @VertexIndex,
+    uint instance_index @InstanceIndex,
+) @Vertex {
+    ScenePassRoot root = push.vertex_root.load();
+    Instance instance = root.instances[instance_index];
+    CubeVertex v = root.vertices[vertex_index];
+    float[<3>] world = instance.center.xyz + v.xyz * instance.scale.xyz;
+    float[<4>] position = { world.x, world.y, world.z, 1.0f };
+    return {
+        .position     = root.view_proj * position,
+        .world        = world,
+        .color        = instance.color.xyz,
+        .lambert_base = v.w,
+    };
+}
+
+fn float[<4>] fragment(
+    GraphicsPush{ScenePassRoot, ScenePassRoot} push @Push,
+    float[<3>] world @Location(0),
+    float[<3>] color @Location(1),
+    float lambert_base @Location(2),
+) @Fragment {
+    ScenePassRoot root = push.fragment_root.load();
+
+    float[<4>] world4 = { world.x, world.y, world.z, 1.0f };
+    float[<4>] light_clip = root.light_vp * world4;
+    float[<3>] ndc = light_clip.xyz / light_clip.w;
+    float[<2>] uv = ndc.xy * 0.5f + 0.5f;
+
+    float shadow = 1.0f;
+    if (uv.x >= 0.0f && uv.y >= 0.0f && uv.x <= 1.0f && uv.y <= 1.0f) {
+        float texel = 1.0f / (float)abi::SHADOW_MAP_SIZE;
+        float sum = 0.0f;
+        for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+                float[<2>] offset = { (float)x, (float)y };
+                float[<2>] tap = uv + offset * texel;
+                sum += shader::sample_shadow_2d(root.shadow_map, root.shadow_sampler, { tap.x, tap.y, ndc.z });
+            }
+        }
+        shadow = sum / 9.0f;
+    }
+
+    float light = AMBIENT + (1.0f - AMBIENT) * lambert_base * shadow;
+    float[<3>] lit = color * light;
+    return { lit.x, lit.y, lit.z, 1.0f };
+}

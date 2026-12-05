@@ -8,14 +8,14 @@ import sample_capture;
 import sample_frame_upload;
 import sample_window;
 import std::io;
+import texture_filtering::abi;
+import texture_filtering::plane;
 
-const char[*] PLANE_VERT_SPIRV = $embed("shaders/plane.vert.spv");
-const char[*] PLANE_FRAG_SPIRV = $embed("shaders/plane.frag.spv");
 
 const uint TEX_SIZE = 256;
 const uint MIP_LEVELS = 9;
 const uint CHECKER_CELLS = 8;
-const usz UPLOAD_BYTES_PER_SLOT = 112;
+const usz UPLOAD_BYTES_PER_SLOT = FilterRoot::size;
 const float REQUESTED_MAX_ANISOTROPY = 16.0f;
 
 const uint PLANE_VERTEX_COUNT = 6;
@@ -70,10 +70,8 @@ fn void write_plane_vertices(float* out) {
     }
 }
 
-fn void write_matrix(gpu::Vec4f* columns, sample_camera::Mat4 m) {
-    for (uint c = 0; c < 4; c++) {
-        columns[c] = { m[c * 4], m[c * 4 + 1], m[c * 4 + 2], m[c * 4 + 3] };
-    }
+fn void write_matrix(gpu::Mat4f* out, sample_camera::Mat4 m) {
+    for (uint i = 0; i < 16; i++) out.m[i] = m[i];
 }
 
 fn gpu::SamplerIndex? make_sampler(gpu::Device* device, gpu::Filter filter, gpu::Filter mip_filter, float max_lod, float max_anisotropy = 0.0f) {
@@ -276,12 +274,16 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GraphicsPipelineDesc pipe_desc = {
         .vertex_shader   = {
-            .spirv       = PLANE_VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = plane::VERTEX_SPIRV[..],
+            .entry_point               = plane::VERTEX,
+            .needs_scalar_block_layout = plane::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &plane::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = PLANE_FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = plane::FRAGMENT_SPIRV[..],
+            .entry_point               = plane::FRAGMENT,
+            .needs_scalar_block_layout = plane::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &plane::FRAGMENT_REFLECTION,
         },
         .color_formats   = color_formats[..],
         .debug_name      = "texture_filtering",
@@ -370,8 +372,8 @@ fn void? run(sample_args::Options options) {
             alignment: 16,
         )!;
         FilterRoot* root = (FilterRoot*)gpu::get_span_mapping(device, root_span).ptr;
-        write_matrix(&root.view_proj_c0, view_proj);
-        root.vertex_gpu    = vertex_address;
+        write_matrix(&root.view_proj, view_proj);
+        root.vertices      = { vertex_address };
         root.checker       = tex_index;
         root.nearest_smp   = nearest_smp;
         root.bilinear_smp  = bilinear_smp;

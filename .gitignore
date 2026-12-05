@@ -2,8 +2,9 @@
 build/
 obj/
 
-# Compiled shaders (.glsl is the source of truth)
+# Compiled shaders: scripts/build_shaders.py writes them from the .c3sl sources
 *.spv
+samples/*/shaders/generated/
 
 # Sample run artifacts
 *.ppm

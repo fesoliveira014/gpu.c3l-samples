@@ -1,0 +1,102 @@
+module pbr_materials::pbr;
+import c3sl, gpu, gpu::shader, pbr_materials::abi;
+import std::math;
+
+const float PI = 3.14159265f;
+const float DIFFUSE_AMBIENT = 0.03f;
+const float SPECULAR_AMBIENT = 0.08f;
+const float[<3>] DIELECTRIC_F0 = { 0.04f, 0.04f, 0.04f };
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<3>] world    @Location(0);
+    float[<3>] normal   @Location(1);
+    float[<2>] uv       @Location(2);
+    uint       material @Location(3) @Flat;
+}
+
+fn float[<3>] mix3(float[<3>] x, float[<3>] y, float a) => x * (1.0f - a) + y * a;
+
+<* GGX-lite: GGX NDF + Schlick fresnel, visibility approximated by the Kelemen term 1/(4 vdh^2)
+   instead of full Smith. It over-brightens grazing specular on rough surfaces, acceptable for this scene. *>
+fn float[<3>] brdf(float[<3>] albedo, float roughness, float metallic, float[<3>] n, float[<3>] v, float[<3>] l) {
+    float[<3>] h = (v + l).normalize();
+    float ndh = math::max(n.dot(h), 0.0f);
+    float vdh = math::max(v.dot(h), 1e-3f);
+    float a = roughness * roughness;
+    float a2 = a * a;
+    float denom = ndh * ndh * (a2 - 1.0f) + 1.0f;
+    float d = a2 / (PI * denom * denom);
+    float[<3>] f0 = mix3(DIELECTRIC_F0, albedo, metallic);
+    float fresnel = math::pow(1.0f - vdh, 5.0f);
+    float[<3>] one = { 1.0f, 1.0f, 1.0f };
+    float[<3>] f = f0 + (one - f0) * fresnel;
+    float[<3>] spec = f * d / (4.0f * vdh * vdh);
+    float[<3>] kd = (one - f) * (1.0f - metallic);
+    return kd * albedo / PI + spec;
+}
+
+fn Varyings vertex(
+    GraphicsPush{PbrRoot, PbrRoot} push @Push,
+    uint vertex_index @VertexIndex,
+    uint instance_index @InstanceIndex,
+) @Vertex {
+    PbrRoot root = push.vertex_root.load();
+    SphereInstance inst = root.instances[instance_index];
+    SphereVertex vertex = root.vertices[vertex_index];
+
+    float[<3>] world = inst.pos_scale.xyz + vertex.position_u.xyz * inst.pos_scale.w;
+    float[<4>] position = { world.x, world.y, world.z, 1.0f };
+    // Uniform scale: normals unchanged.
+    return {
+        .position = root.view_proj * position,
+        .world    = world,
+        .normal   = vertex.normal_v.xyz,
+        .uv       = { vertex.position_u.w, vertex.normal_v.w },
+        .material = (uint)inst.material,
+    };
+}
+
+fn float[<4>] fragment(
+    GraphicsPush{PbrRoot, PbrRoot} push @Push,
+    float[<3>] world @Location(0),
+    float[<3>] normal @Location(1),
+    float[<2>] uv @Location(2),
+    uint material_index @Location(3) @Flat,
+) @Fragment {
+    PbrRoot root = push.fragment_root.load();
+    Material mat = root.materials[material_index];
+
+    float[<3>] tex = shader::sample_2d(mat.albedo_tex, root.albedo_sampler, uv).xyz;
+    float[<3>] albedo = mat.base_color.xyz * tex;
+    float[<3>] n = normal.normalize();
+    float[<3>] v = (root.camera_pos.xyz - world).normalize();
+
+    // Metals have no diffuse; the f0-tinted term stands in for missing IBL
+    // so the metallic rows stay readable.
+    float[<3>] f0 = mix3(DIELECTRIC_F0, albedo, mat.metallic);
+    float[<3>] lit = albedo * ((1.0f - mat.metallic) * DIFFUSE_AMBIENT) + f0 * SPECULAR_AMBIENT;
+
+    float[<3>] key_direction = { -0.5f, -1.0f, -0.3f };
+    float[<3>] fill_direction = { 0.7f, -0.4f, 0.6f };
+    float[<3>][2] light_dirs = { key_direction.normalize(), fill_direction.normalize() };
+    float[<3>][2] light_colors = {
+        { 2.6f, 2.5f, 2.3f },
+        { 0.5f, 0.55f, 0.7f },
+    };
+    for (int i = 0; i < 2; i++) {
+        float[<3>] l = -light_dirs[i];
+        float ndl = math::max(n.dot(l), 0.0f);
+        if (ndl > 0.0f) {
+            lit += brdf(albedo, mat.roughness, mat.metallic, n, v, l) * light_colors[i] * ndl;
+        }
+    }
+
+    // Reinhard, then gamma encode: the swapchain is UNORM, not sRGB.
+    float[<3>] one = { 1.0f, 1.0f, 1.0f };
+    lit = lit / (one + lit);
+    float inverse_gamma = 1.0f / 2.2f;
+    float[<3>] exponent = { inverse_gamma, inverse_gamma, inverse_gamma };
+    float[<3>] encoded = math::pow(lit, exponent);
+    return { encoded.x, encoded.y, encoded.z, 1.0f };
+}

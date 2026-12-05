@@ -1,0 +1,10 @@
+module texture_streaming::probe;
+import c3sl, gpu, gpu::shader, texture_streaming::abi;
+
+fn void compute(ComputePush{StreamRoot} push @Push, uint[<3>] id @GlobalInvocationId)
+    @Compute @LocalSize(abi::SLOT_COUNT, 1, 1) {
+    StreamRoot root = push.root.load();
+    if (id.x >= root.count) return;
+    TextureIndex texture = { .value = root.base.value + id.x };
+    root.output[id.x] = shader::sample_2d(texture, root.sampler_index, { 0.5f, 0.5f });
+}

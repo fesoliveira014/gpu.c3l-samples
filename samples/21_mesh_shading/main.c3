@@ -6,17 +6,15 @@ import sample_args;
 import sample_capture;
 import sample_frame_upload;
 import sample_window;
+import mesh_shading::abi;
+import mesh_shading::meshlets;
 import std::io;
 
-const char[*] MESHLETS_TASK_SPIRV = $embed("shaders/meshlets.task.spv");
-const char[*] MESHLETS_MESH_SPIRV = $embed("shaders/meshlets.mesh.spv");
-const char[*] MESHLETS_FRAG_SPIRV = $embed("shaders/meshlets.frag.spv");
-
-const uint MESHLET_COUNT = COLUMNS * ROWS;
+const uint MESHLET_COUNT = abi::COLUMNS * abi::ROWS;
 const uint DIRECT_MESHLETS = MESHLET_COUNT / 2;
 const uint INDIRECT_MESHLETS = MESHLET_COUNT - DIRECT_MESHLETS;
-const uint DIRECT_TASKS = (DIRECT_MESHLETS + MESHLETS_PER_TASK - 1) / MESHLETS_PER_TASK;
-const uint INDIRECT_TASKS = (INDIRECT_MESHLETS + MESHLETS_PER_TASK - 1) / MESHLETS_PER_TASK;
+const uint DIRECT_TASKS = (DIRECT_MESHLETS + abi::MESHLETS_PER_TASK - 1) / abi::MESHLETS_PER_TASK;
+const uint INDIRECT_TASKS = (INDIRECT_MESHLETS + abi::MESHLETS_PER_TASK - 1) / abi::MESHLETS_PER_TASK;
 const usz UPLOAD_BYTES_PER_SLOT = 2 * MeshRoot::size + 2 * FragRoot::size;
 
 struct FrameWork {
@@ -62,11 +60,11 @@ fn void? check_mesh_caps(gpu::MeshShaderCaps* caps) {
         caps.max_mesh_output_primitives,
     );
     if (!caps.enabled || !caps.task_shaders) return gpu::UNSUPPORTED_FEATURE~;
-    if (caps.max_mesh_output_vertices < HEX_VERTICES
-        || caps.max_mesh_output_primitives < HEX_TRIANGLES
+    if (caps.max_mesh_output_vertices < abi::HEX_VERTICES
+        || caps.max_mesh_output_primitives < abi::HEX_TRIANGLES
         || caps.max_task_work_group_count.x < DIRECT_TASKS
         || caps.max_task_work_group_count.x < INDIRECT_TASKS
-        || caps.max_mesh_work_group_count.x < MESHLETS_PER_TASK) {
+        || caps.max_mesh_work_group_count.x < abi::MESHLETS_PER_TASK) {
         return gpu::UNSUPPORTED_FEATURE~;
     }
 }
@@ -275,9 +273,24 @@ fn void? run(sample_args::Options options) {
 
     gpu::Format[1] color_formats = { swapchain_info.format };
     gpu::MeshPipelineDesc pipe_desc = {
-        .task_shader     = { .spirv = MESHLETS_TASK_SPIRV[..], .entry_point = "main" },
-        .mesh_shader     = { .spirv = MESHLETS_MESH_SPIRV[..], .entry_point = "main" },
-        .fragment_shader = { .spirv = MESHLETS_FRAG_SPIRV[..], .entry_point = "main" },
+        .task_shader     = {
+            .spirv                     = meshlets::TASK_SPIRV[..],
+            .entry_point               = meshlets::TASK,
+            .needs_scalar_block_layout = meshlets::TASK_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &meshlets::TASK_REFLECTION,
+        },
+        .mesh_shader     = {
+            .spirv                     = meshlets::MESH_SPIRV[..],
+            .entry_point               = meshlets::MESH,
+            .needs_scalar_block_layout = meshlets::MESH_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &meshlets::MESH_REFLECTION,
+        },
+        .fragment_shader = {
+            .spirv                     = meshlets::FRAGMENT_SPIRV[..],
+            .entry_point               = meshlets::FRAGMENT,
+            .needs_scalar_block_layout = meshlets::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &meshlets::FRAGMENT_REFLECTION,
+        },
         .color_formats   = color_formats[..],
         .debug_name      = "mesh_shading_meshlets",
     };

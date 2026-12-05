@@ -1,0 +1,30 @@
+module gpu_driven_draw_sdl::gpu_driven;
+import c3sl, gpu, gpu_driven_draw_sdl::abi;
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<4>] color    @Location(0);
+}
+
+fn Varyings vertex(
+    GraphicsPush{DrawRoot, FragmentRoot} push @Push,
+    uint vertex_index @VertexIndex,
+    uint instance_index @InstanceIndex,
+) @Vertex {
+    DrawRoot root = push.vertex_root.load();
+    Instance instance = root.instances[instance_index];
+    float[<2>] corner = root.corners[vertex_index];
+    float[<2>] xy = instance.pos + corner * instance.scale;
+    return {
+        .position = { xy.x, xy.y, 0.0f, 1.0f },
+        .color    = instance.color,
+    };
+}
+
+fn float[<4>] fragment(
+    GraphicsPush{DrawRoot, FragmentRoot} push @Push,
+    float[<4>] color @Location(0),
+) @Fragment {
+    FragmentRoot root = push.fragment_root.load();
+    return color * root.tint;
+}

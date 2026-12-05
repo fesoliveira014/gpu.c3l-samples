@@ -2,6 +2,7 @@ module minimal_triangle;
 
 import gpu;
 import gpu::util;
+import minimal_triangle::triangle;
 import sample_window;
 
 fn void main() {
@@ -18,8 +19,18 @@ fn void main() {
     defer (void)gpu::wait_swapchain_presentations(&context.device, context.swapchain);
 
     gpu::PipelineHandle pipeline = gpu::create_graphics_pipeline(&context.device, &&(gpu::GraphicsPipelineDesc){
-        .vertex_shader   = { .spirv = $embed("shaders/triangle.vert.spv") },
-        .fragment_shader = { .spirv = $embed("shaders/triangle.frag.spv") },
+        .vertex_shader   = {
+            .spirv                     = triangle::VERTEX_SPIRV[..],
+            .entry_point               = triangle::VERTEX,
+            .needs_scalar_block_layout = triangle::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &triangle::VERTEX_REFLECTION,
+        },
+        .fragment_shader = {
+            .spirv                     = triangle::FRAGMENT_SPIRV[..],
+            .entry_point               = triangle::FRAGMENT,
+            .needs_scalar_block_layout = triangle::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &triangle::FRAGMENT_REFLECTION,
+        },
         .color_formats   = { context.swapchain_info.format },
     })!!;
     defer (void)gpu::destroy_pipeline(&context.device, pipeline);

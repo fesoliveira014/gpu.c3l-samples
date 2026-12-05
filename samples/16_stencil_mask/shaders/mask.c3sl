@@ -1,0 +1,7 @@
+module stencil_mask::mask;
+import c3sl;
+
+<* Colour writes are masked off for this draw; only the stencil plane changes. *>
+fn float[<4>] fragment() @Fragment {
+    return {};
+}

@@ -1,0 +1,69 @@
+module skybox::sky;
+import std::math, c3sl, gpu, gpu::shader, skybox::abi;
+
+const float SPHERE_RADIUS = 1.0f;
+const float HUD_TOP = 0.72f;
+const float HUD_TILE = 1.0f / 6.0f;
+const float[<2>][3] CORNERS = { { -1.0f, -1.0f }, { 3.0f, -1.0f }, { -1.0f, 3.0f } };
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<2>] ndc      @Location(0);
+}
+
+fn Varyings vertex(uint vertex_index @VertexIndex) @Vertex {
+    float[<2>] ndc = CORNERS[vertex_index];
+    return {
+        .position = { ndc.x, ndc.y, 0.0f, 1.0f },
+        .ndc      = ndc,
+    };
+}
+
+<* Gives the nearest positive ray parameter, or a negative value on a miss. *>
+fn float intersect_sphere(float[<3>] origin, float[<3>] dir) {
+    float b = origin.dot(dir);
+    float c = origin.dot(origin) - SPHERE_RADIUS * SPHERE_RADIUS;
+    float disc = b * b - c;
+    if (disc < 0.0f) return -1.0f;
+    return -b - math::sqrt(disc);
+}
+
+fn float[<4>] fragment(GraphicsPush{SkyRoot, SkyRoot} push @Push, float[<2>] ndc @Location(0)) @Fragment {
+    SkyRoot root = push.fragment_root.load();
+
+    if (ndc.y > HUD_TOP) {
+        float u = (ndc.x + 1.0f) * 0.5f;
+        uint face = math::min((uint)(u * 6.0f), 5u);
+        float[<2>] tile = { c3sl::fract(u * 6.0f), (ndc.y - HUD_TOP) / (1.0f - HUD_TOP) };
+        float[<2>] margin = { 0.04f, 0.08f };
+        if (tile.x < margin.x || tile.y < margin.y || tile.x > 1.0f - margin.x || tile.y > 1.0f - margin.y) {
+            return { 0.02f, 0.02f, 0.03f, 1.0f };
+        }
+        float[<2>] uv = (tile - margin) / (1.0f - 2.0f * margin);
+        return shader::sample_2d_implicit(root.faces[face], root.face_sampler, uv);
+    }
+
+    float tan_half_fov = root.camera_forward.w;
+    float aspect = root.camera_up.w;
+    float[<3>] forward = { root.camera_forward.x, root.camera_forward.y, root.camera_forward.z };
+    float[<3>] right = { root.camera_right.x, root.camera_right.y, root.camera_right.z };
+    float[<3>] up = { root.camera_up.x, root.camera_up.y, root.camera_up.z };
+    float[<3>] origin = { root.camera_pos.x, root.camera_pos.y, root.camera_pos.z };
+    float[<3>] dir = (forward + right * (ndc.x * tan_half_fov * aspect) - up * (ndc.y * tan_half_fov)).normalize();
+
+    float t = intersect_sphere(origin, dir);
+    if (t > 0.0f) {
+        float[<3>] hit = origin + dir * t;
+        float[<3>] normal = hit.normalize();
+        float[<3>] reflected = dir.reflect(normal);
+        float roughness = math::clamp(0.5f - 0.5f * normal.y, 0.0f, 1.0f);
+        float lod = roughness * (float)(root.mip_count - 1u);
+        float[<4>] env = shader::sample_cube_lod(root.cube, root.cube_sampler, reflected, lod);
+        float fresnel = math::pow(1.0f - math::max((-dir).dot(normal), 0.0f), 3.0f);
+        float[<3>] color = { env.x, env.y, env.z };
+        color *= 0.6f * (1.0f - fresnel) + fresnel;
+        return { color.x, color.y, color.z, 1.0f };
+    }
+
+    return shader::sample_cube_implicit(root.cube, root.cube_sampler, dir);
+}

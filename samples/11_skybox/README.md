@@ -11,10 +11,10 @@ It demonstrates:
 - One `cmd_copy_buffer_to_texture` per mip with `layer_count = 6`, faces
   packed back to back in +X, -X, +Y, -Y, +Z, -Z order.
 - A cube view (`TextureViewDesc { .cube = true }`) sampled by direction with
-  `sample_texture_cube_implicit` for the sky and `sample_texture_cube_lod`
+  `shader::sample_cube_implicit` for the sky and `shader::sample_cube_lod`
   for the sphere, where roughness selects the mip.
 - Six per-face 2D views of the same texture (`base_layer = f`,
-  `layer_count = 1`) sampled through `sample_texture_2d_implicit` in the HUD.
+  `layer_count = 1`) sampled through `shader::sample_2d_implicit` in the HUD.
 - A full-screen triangle with the ray direction rebuilt from the camera
   basis in the root record, so no vertex data or depth attachment is needed.
 

@@ -8,6 +8,9 @@ compacts visible indexed draws and distinct vertex/fragment root records fully
 on the GPU before one generated draw call. Unsupported devices use the
 shared-root indirect path, with indirect count when available.
 
+The roots are declared one time in `shaders/abi.c3i`. The program and the c3sl shaders
+`shaders/build_draws.c3sl` and `shaders/gpu_driven.c3sl` read that declaration.
+
 Build and run from the repository root:
 
 ```sh

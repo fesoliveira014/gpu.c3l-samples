@@ -9,9 +9,9 @@ import sample_frame_upload;
 import sample_window;
 import std::io;
 import std::math;
+import skybox::abi;
+import skybox::sky;
 
-const char[*] SKY_VERT_SPIRV = $embed("shaders/sky.vert.spv");
-const char[*] SKY_FRAG_SPIRV = $embed("shaders/sky.frag.spv");
 
 const uint FACE_SIZE = 64;
 const uint MIP_LEVELS = 3;
@@ -22,7 +22,7 @@ const float BORDER_WIDTH = 0.05f;
 const float[<3>] BORDER_COLOR = { 0.9f, 0.9f, 0.9f };
 
 // +X, -X, +Y, -Y, +Z, -Z
-const float[<3>][FACE_COUNT] FACE_COLORS = {
+const float[<3>][abi::FACE_COUNT] FACE_COLORS = {
     { 0.95f, 0.25f, 0.20f },
     { 0.20f, 0.85f, 0.90f },
     { 0.30f, 0.90f, 0.35f },
@@ -62,7 +62,7 @@ fn void? upload_cube_faces(
 ) {
     usz total_bytes = 0;
     for (uint mip = 0; mip < MIP_LEVELS; mip++) {
-        total_bytes += gpu::texture_mip_bytes(desc, mip) * FACE_COUNT;
+        total_bytes += gpu::texture_mip_bytes(desc, mip) * abi::FACE_COUNT;
     }
     gpu::AllocationDesc staging_desc = {
         .size         = total_bytes,
@@ -79,7 +79,7 @@ fn void? upload_cube_faces(
     for (uint mip = 0; mip < MIP_LEVELS; mip++) {
         uint size = gpu::texture_mip_dimension(FACE_SIZE, mip);
         usz face_bytes = gpu::texture_mip_bytes(desc, mip);
-        for (uint face = 0; face < FACE_COUNT; face++) {
+        for (uint face = 0; face < abi::FACE_COUNT; face++) {
             gpu::GpuSpan face_span = staging_span.subspan(offset, face_bytes);
             write_face_pixels(gpu::get_span_mapping(device, face_span), size, face);
             offset += face_bytes;
@@ -102,12 +102,12 @@ fn void? upload_cube_faces(
 
     offset = 0;
     for (uint mip = 0; mip < MIP_LEVELS; mip++) {
-        usz mip_bytes = gpu::texture_mip_bytes(desc, mip) * FACE_COUNT;
+        usz mip_bytes = gpu::texture_mip_bytes(desc, mip) * abi::FACE_COUNT;
         gpu::BufferTextureCopyDesc copy = {
             .src         = staging_span.subspan(offset, mip_bytes),
             .texture     = cube,
             .mip         = mip,
-            .layer_count = FACE_COUNT,
+            .layer_count = abi::FACE_COUNT,
         };
         gpu::cmd_copy_buffer_to_texture(&cmd, &copy)!;
         offset += mip_bytes;
@@ -183,7 +183,7 @@ fn void? run(sample_args::Options options) {
         .width           = FACE_SIZE,
         .height          = FACE_SIZE,
         .mip_levels      = MIP_LEVELS,
-        .array_layers    = FACE_COUNT,
+        .array_layers    = abi::FACE_COUNT,
         .format          = gpu::Format.RGBA8_UNORM,
         .usage           = { .sampled, .transfer_dst },
         .access          = { .graphics },
@@ -203,12 +203,12 @@ fn void? run(sample_args::Options options) {
     gpu::TextureView cube_view = gpu::create_texture_view(device, cube, &cube_view_desc)!;
     defer (void)gpu::destroy_texture_view(device, cube_view);
 
-    gpu::TextureView[FACE_COUNT] face_views;
+    gpu::TextureView[abi::FACE_COUNT] face_views;
     uint face_view_count = 0;
     defer {
         for (uint i = 0; i < face_view_count; i++) (void)gpu::destroy_texture_view(device, face_views[i]);
     }
-    for (uint face = 0; face < FACE_COUNT; face++) {
+    for (uint face = 0; face < abi::FACE_COUNT; face++) {
         gpu::TextureViewDesc face_desc = { .base_layer = face, .layer_count = 1 };
         face_views[face] = gpu::create_texture_view(device, cube, &face_desc)!;
         face_view_count++;
@@ -236,8 +236,18 @@ fn void? run(sample_args::Options options) {
     gpu::Format[1] color_formats = { swapchain_info.format };
     gpu::ColorTargetState[1] color_targets = { gpu::color_blend_disabled() };
     gpu::GraphicsPipelineDesc pipe_desc = {
-        .vertex_shader   = { .spirv = SKY_VERT_SPIRV[..], .entry_point = "main" },
-        .fragment_shader = { .spirv = SKY_FRAG_SPIRV[..], .entry_point = "main" },
+        .vertex_shader   = {
+            .spirv                     = sky::VERTEX_SPIRV[..],
+            .entry_point               = sky::VERTEX,
+            .needs_scalar_block_layout = sky::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &sky::VERTEX_REFLECTION,
+        },
+        .fragment_shader = {
+            .spirv                     = sky::FRAGMENT_SPIRV[..],
+            .entry_point               = sky::FRAGMENT,
+            .needs_scalar_block_layout = sky::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &sky::FRAGMENT_REFLECTION,
+        },
         .color_formats   = color_formats[..],
         .debug_name      = "skybox",
     };
@@ -326,7 +336,7 @@ fn void? run(sample_args::Options options) {
         root.cube_sampler = cube_sampler;
         root.face_sampler = face_sampler;
         root.mip_count    = MIP_LEVELS;
-        for (uint face = 0; face < FACE_COUNT; face++) root.faces[face] = face_views[face].index;
+        for (uint face = 0; face < abi::FACE_COUNT; face++) root.faces[face] = face_views[face].index;
         root.time = time;
         gpu::GpuAddress root_address = gpu::get_span_address(device, root_span);
 

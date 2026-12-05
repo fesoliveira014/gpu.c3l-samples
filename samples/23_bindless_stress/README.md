@@ -10,6 +10,9 @@ It exercises:
 - Twenty-four churn frames that replace 256 textures and descriptors each.
 - Completion-gated descriptor retirement while descriptors churn.
 
+The root is declared one time in `shaders/abi.c3i`. The program and the c3sl
+shader `shaders/verify.c3sl` read that declaration.
+
 Timings are advisory; any payload mismatch or capacity error fails the run.
 
 ```sh

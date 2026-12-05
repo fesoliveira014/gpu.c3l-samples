@@ -1,0 +1,18 @@
+module frustum_culling::cull;
+import c3sl, gpu, std::atomic, frustum_culling::abi;
+
+fn void compute(ComputePush{CullRoot} push @Push, uint[<3>] id @GlobalInvocationId)
+    @Compute @LocalSize(abi::CULL_TILE, 1, 1) {
+    CullRoot root = push.root.load();
+    if (id.x >= root.count) return;
+
+    float[<4>] sphere = root.instances[id.x].center_radius;
+    bool visible = true;
+    for (int i = 0; i < 6; i++) {
+        float[<4>] plane = root.planes[i];
+        if (plane.xyz.dot(sphere.xyz) + plane.w < -sphere.w) visible = false;
+    }
+
+    root.args[id.x] = { abi::CUBE_VERTEX_COUNT, visible ? 1u : 0u, 0, id.x };
+    if (visible) atomic::fetch_add(&root.stats[0], 1u);
+}

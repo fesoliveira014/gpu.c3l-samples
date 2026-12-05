@@ -5,7 +5,7 @@
 A headless compute chain over root-addressed storage images.
 
 ```text
-generate.comp ─▶ A ─▶ blur.comp (H) ─▶ B ─▶ blur.comp (V) ─▶ A ─▶ histogram.comp ─▶ bins SSBO ─▶ readback
+generate ─▶ A ─▶ blur (H) ─▶ B ─▶ blur (V) ─▶ A ─▶ histogram ─▶ bins SSBO ─▶ readback
 ```
 
 It demonstrates:

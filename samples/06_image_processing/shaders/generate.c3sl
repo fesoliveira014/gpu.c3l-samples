@@ -1,0 +1,18 @@
+module image_processing::generate;
+import std::math, c3sl, gpu, gpu::shader, image_processing::abi;
+
+fn void compute(ComputePush{GenerateRoot} push @Push, uint[<3>] id @GlobalInvocationId)
+    @Compute @LocalSize(abi::GEN_TILE, abi::GEN_TILE, 1) {
+    GenerateRoot root = push.root.load();
+    if (id.x >= root.size || id.y >= root.size) return;
+
+    float[<2>] uv = { (float)id.x / (float)root.size, (float)id.y / (float)root.size };
+    float s = root.seed;
+    float[<2>] centered = uv - 0.5f;
+    float v = math::sin(uv.x * 14.0f + s) + math::sin(uv.y * 11.0f - s)
+            + math::sin((uv.x + uv.y) * 21.0f + s * 0.7f)
+            + math::sin(centered.length() * 34.0f);
+    float[<3>] phase = { 0.0f, 2.094f, 4.189f };
+    float[<3>] color = 0.5f + 0.5f * math::sin(v * 3.14159f + phase);
+    shader::store_storage(root.target, { (int)id.x, (int)id.y }, { color.x, color.y, color.z, 1.0f });
+}

@@ -13,10 +13,13 @@ It demonstrates:
 
 - `DeviceDesc.enable_mesh_shaders` and the `DeviceCaps.mesh_shaders` limits.
 - `MeshPipelineDesc` with task, mesh, and fragment stages; mesh pipelines take
-  the graphics root push, so `vertex_root_gpu` carries the mesh root.
+  the graphics root push, so `vertex_root` carries the mesh root.
 - Direct and indirect mesh dispatch inside one render pass.
 - `allocate_mapped_memory` for the indirect record and `AllocationInfo.device_local`
   reporting.
+
+The shaders are one c3sl module, `shaders/meshlets.c3sl`. The types they share
+with the program are in `shaders/abi.c3i`.
 
 Build and run from the repository root:
 

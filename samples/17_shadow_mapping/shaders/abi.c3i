@@ -1,0 +1,30 @@
+module shadow_mapping::abi;
+import c3sl, gpu;
+
+const uint SHADOW_MAP_SIZE = 2048;
+
+<* One cube corner: the position in xyz with the face lambert factor in w. *>
+alias CubeVertex = float[<4>];
+
+<* The placement of one cube: the centre, the scale on each axis, and the colour. *>
+struct Instance {
+    float[<4>] center;
+    float[<4>] scale;
+    float[<4>] color;
+}
+
+struct ShadowPassRoot {
+    c3sl::Mat4f        light_vp;
+    GpuPtr{CubeVertex} vertices;
+    GpuPtr{Instance}   instances;
+}
+
+struct ScenePassRoot {
+    c3sl::Mat4f        view_proj;
+    c3sl::Mat4f        light_vp;
+    float[<4>]         light_dir;
+    GpuPtr{CubeVertex} vertices;
+    GpuPtr{Instance}   instances;
+    TextureIndex       shadow_map;
+    SamplerIndex       shadow_sampler;
+}

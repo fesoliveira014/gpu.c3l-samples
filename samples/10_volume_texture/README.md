@@ -8,7 +8,7 @@ It demonstrates:
 
 - Exact 3D texture and linear-filter capability checks.
 - A caller-owned dedicated texture allocation and full-volume buffer upload.
-- Bindless `sample_texture_3d` access from a fragment shader.
+- Bindless `shader::sample_3d` access from a fragment shader.
 - Deterministic frame-derived animation and final-frame screenshot capture.
 
 Unsupported 3D RGBA8 sampling prints `SKIP` and exits successfully. Other
