@@ -1,0 +1,20 @@
+module stencil_mask::fill;
+import c3sl, gpu, std::math, stencil_mask::abi;
+
+fn float[<4>] fragment(GraphicsPush{MaskRoot, MaskRoot} push @Push, float[<2>] uv @Location(0)) @Fragment {
+    MaskRoot root = push.fragment_root.load();
+    float[<2>] p = (uv * 2.0f - 1.0f) * (float[<2>]){ root.aspect, 1.0f };
+    if (root.fill_mode == abi::FILL_INSIDE) {
+        float band = math::sin((p.x + p.y) * 12.0f - root.time * 3.0f) * 0.5f + 0.5f;
+        float[<3>] warm = { 0.95f, 0.55f, 0.15f };
+        float[<3>] cool = { 0.20f, 0.70f, 0.95f };
+        float[<3>] color = warm.lerp(cool, band);
+        return { color.x, color.y, color.z, 1.0f };
+    }
+    float[<2>] cell = c3sl::fract(p * 6.0f);
+    float line = c3sl::step(0.94f, math::max(cell.x, cell.y));
+    float[<3>] dark = { 0.08f, 0.09f, 0.12f };
+    float[<3>] light = { 0.22f, 0.24f, 0.30f };
+    float[<3>] color = dark.lerp(light, line);
+    return { color.x, color.y, color.z, 1.0f };
+}

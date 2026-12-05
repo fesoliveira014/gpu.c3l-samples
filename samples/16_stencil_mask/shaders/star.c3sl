@@ -1,0 +1,21 @@
+module stencil_mask::star;
+import c3sl, gpu, std::math, stencil_mask::abi;
+
+const float TAU = 6.28318530718f;
+
+fn float[<2>] star_point(MaskRoot root, uint segment) {
+    float angle = TAU * (float)segment / (float)abi::STAR_SEGMENTS;
+    float radius = 0.45f + 0.18f * math::cos(5.0f * angle - root.time * 1.5f);
+    float[<2>] direction = { math::cos(angle), math::sin(angle) };
+    return direction * radius / (float[<2>]){ root.aspect, 1.0f };
+}
+
+<* A rotating five-lobed star as a triangle fan: centre, rim[i], rim[i + 1]. *>
+fn float[<4>] vertex(GraphicsPush{MaskRoot, MaskRoot} push @Push, uint vertex_index @VertexIndex) @Vertex {
+    MaskRoot root = push.vertex_root.load();
+    uint segment = vertex_index / 3;
+    uint corner = vertex_index % 3;
+    float[<2>] p = {};
+    if (corner != 0) p = star_point(root, segment + corner - 1);
+    return { p.x, p.y, 0.0f, 1.0f };
+}

@@ -1,0 +1,16 @@
+module stencil_mask::abi;
+import c3sl, gpu;
+
+const uint FILL_INSIDE = 0;
+const uint FILL_OUTSIDE = 1;
+const uint STAR_SEGMENTS = 96;
+const uint STAR_VERTEX_COUNT = 288;
+
+struct MaskRoot {
+    float        time;
+    float        aspect;
+    uint         fill_mode;
+    TextureIndex stencil_texture;
+    uint         width;
+    uint         height;
+}

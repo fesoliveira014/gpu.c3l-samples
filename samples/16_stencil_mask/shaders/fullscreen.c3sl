@@ -1,0 +1,16 @@
+module stencil_mask::fullscreen;
+import c3sl;
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<2>] uv       @Location(0);
+}
+
+<* One triangle that covers the whole screen. *>
+fn Varyings vertex(uint vertex_index @VertexIndex) @Vertex {
+    float[<2>] corner = { (float)((vertex_index & 1) << 2), (float)((vertex_index & 2) << 1) };
+    return {
+        .position = { corner.x - 1.0f, corner.y - 1.0f, 0.0f, 1.0f },
+        .uv       = corner * 0.5f,
+    };
+}

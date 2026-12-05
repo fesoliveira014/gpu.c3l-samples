@@ -13,10 +13,15 @@ It demonstrates:
   the mask id with color writes disabled, then `EQUAL` and `NOT_EQUAL` faces
   select the inside and outside fills within the same render pass.
 - A stencil-aspect sampled view (`TextureViewDesc.aspect = STENCIL`) read
-  through `gpu_fetch_uint` in a second pass to draw the white outline.
+  through `shader::fetch_uint` in a second pass to draw the white outline.
 - Stencil readback with `cmd_copy_texture_to_buffer` on the `STENCIL` aspect,
   sized by `texture_mip_aspect_bytes`; the sample counts masked texels and
   fails when coverage falls outside the expected range.
+
+`shaders/abi.c3i` declares the shader types one time. The program and the
+c3sl shaders in `shaders/*.c3sl` read the same declaration. Each shader file
+is one module with one entry point: `fullscreen` and `star` (vertex), and
+`mask`, `fill`, and `outline` (fragment).
 
 Run with `--frames N` for automatic exit and `--screenshot <path>` to capture
 the final frame:
