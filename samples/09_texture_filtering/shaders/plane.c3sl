@@ -1,0 +1,41 @@
+module texture_filtering::plane;
+import std::math, c3sl, gpu, gpu::shader, texture_filtering::abi;
+
+const float EDGE_WIDTH = 2.0f;
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<2>] uv       @Location(0);
+}
+
+fn Varyings vertex(GraphicsPush{FilterRoot, FilterRoot} push @Push, uint vertex_index @VertexIndex) @Vertex {
+    FilterRoot root = push.vertex_root.load();
+    PlaneVertex corner = root.vertices[vertex_index];
+    float[<4>] position = { corner.position.x, corner.position.y, corner.position.z, 1.0f };
+    return {
+        .position = root.view_proj * position,
+        .uv       = corner.uv.xy,
+    };
+}
+
+fn float[<4>] fragment(
+    GraphicsPush{FilterRoot, FilterRoot} push @Push,
+    float[<4>] frag_coord @Position,
+    float[<2>] uv @Location(0),
+) @Fragment {
+    FilterRoot root = push.fragment_root.load();
+    int strip = (int)(frag_coord.x / root.strip_width);
+    SamplerIndex smp = root.aniso_smp;
+    if (strip == 0) {
+        smp = root.nearest_smp;
+    } else if (strip == 1) {
+        smp = root.bilinear_smp;
+    } else if (strip == 2) {
+        smp = root.trilinear_smp;
+    }
+    float[<4>] albedo = shader::sample_2d_implicit(root.checker, smp, uv);
+
+    float edge = frag_coord.x - root.strip_width * math::floor(frag_coord.x / root.strip_width);
+    if (strip > 0 && edge < EDGE_WIDTH) albedo = { 1.0f, 1.0f, 1.0f, 1.0f };
+    return { albedo.x, albedo.y, albedo.z, 1.0f };
+}
