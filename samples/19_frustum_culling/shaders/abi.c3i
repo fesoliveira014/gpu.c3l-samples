@@ -1,0 +1,29 @@
+module frustum_culling::abi;
+import c3sl, gpu;
+
+const uint INSTANCE_COUNT = 4096;
+const uint CULL_TILE = 256;
+const uint CUBE_VERTEX_COUNT = 36;
+const float CUBE_HALF = 0.35f;
+
+<* One cube: the bounding sphere in center_radius, and the color in rgb. *>
+struct Instance {
+    float[<4>] center_radius;
+    float[<4>] color;
+}
+
+<* The six frustum planes are in `planes`. The cull shader writes one draw command for each instance. *>
+struct CullRoot {
+    float[<4>][6]               planes;
+    GpuPtr{Instance}            instances;
+    GpuPtr{DrawIndirectCommand} args;
+    GpuPtr{uint}                stats;
+    uint                        count;
+}
+
+<* A cube vertex is the position in xyz with the face lambert factor in w. *>
+struct SceneDrawRoot {
+    c3sl::Mat4f        view_proj;
+    GpuPtr{Instance}   instances;
+    GpuPtr{float[<4>]} vertices;
+}

@@ -9,16 +9,14 @@ import sample_frame_upload;
 import sample_window;
 import std::io;
 import std::math;
+import frustum_culling::abi;
+import frustum_culling::cull;
+import frustum_culling::scene;
 
-const char[*] CULL_SPIRV = $embed("shaders/cull.comp.spv");
-const char[*] VERT_SPIRV = $embed("shaders/scene.vert.spv");
-const char[*] FRAG_SPIRV = $embed("shaders/scene.frag.spv");
 
 const uint GRID = 16;
 const float GRID_SPACING = 1.6f;
-const float CUBE_HALF = 0.35f;
-const uint CUBE_VERTEX_COUNT = 36;
-const usz  ARGS_BYTES = INSTANCE_COUNT * 16;
+const usz  ARGS_BYTES = abi::INSTANCE_COUNT * gpu::DrawIndirectCommand::size;
 const long STATS_SAMPLE_INTERVAL = 10;
 const usz UPLOAD_BYTES_PER_SLOT = CullRoot::size + SceneDrawRoot::size;
 
@@ -56,9 +54,9 @@ fn void write_cube_vertices(float* out) {
 }
 
 fn void seed_instances(float* out) {
-    float radius = CUBE_HALF * 1.7320508f;
+    float radius = abi::CUBE_HALF * 1.7320508f;
     float offset = (GRID - 1) * GRID_SPACING * 0.5f;
-    for (uint i = 0; i < INSTANCE_COUNT; i++) {
+    for (uint i = 0; i < abi::INSTANCE_COUNT; i++) {
         uint x = i % GRID;
         uint y = (i / GRID) % GRID;
         uint z = i / (GRID * GRID);
@@ -76,7 +74,7 @@ fn void seed_instances(float* out) {
 
 <* Gribb-Hartmann: frustum planes from column-major view-projection rows,
    normalized so plane.w distances are in world units. *>
-fn void extract_planes(gpu::Vec4f* planes, sample_camera::Mat4 m) {
+fn void extract_planes(float[<4>]* planes, sample_camera::Mat4 m) {
     float[<4>][4] rows;
     for (uint r = 0; r < 4; r++) {
         rows[r] = { m[r], m[4 + r], m[8 + r], m[12 + r] };
@@ -93,7 +91,7 @@ fn void extract_planes(gpu::Vec4f* planes, sample_camera::Mat4 m) {
         float[<4>] p = raw[i];
         float len = math::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
         p = p / len;
-        planes[i] = { p[0], p[1], p[2], p[3] };
+        planes[i] = p;
     }
 }
 
@@ -171,7 +169,7 @@ fn void? run(sample_args::Options options) {
     }
 
     gpu::AllocationDesc vertex_desc = {
-        .size         = CUBE_VERTEX_COUNT * 16,
+        .size         = abi::CUBE_VERTEX_COUNT * 16,
         .alignment    = 16,
         .memory_class = gpu::MemoryClass.CPU_WRITE,
         .access       = { .graphics },
@@ -185,7 +183,7 @@ fn void? run(sample_args::Options options) {
     gpu::GpuAddress vertex_address = gpu::get_span_address(device, vertex_span);
 
     gpu::AllocationDesc instances_desc = {
-        .size         = INSTANCE_COUNT * 32,
+        .size         = abi::INSTANCE_COUNT * 32,
         .alignment    = 16,
         .memory_class = gpu::MemoryClass.CPU_WRITE,
         .access       = { .graphics },
@@ -225,8 +223,10 @@ fn void? run(sample_args::Options options) {
 
     gpu::ComputePipelineDesc cull_pd = {
         .shader = {
-            .spirv       = CULL_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = cull::COMPUTE_SPIRV[..],
+            .entry_point               = cull::COMPUTE,
+            .needs_scalar_block_layout = cull::COMPUTE_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &cull::COMPUTE_REFLECTION,
         },
         .debug_name = "cull",
     };
@@ -239,12 +239,16 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GraphicsPipelineDesc scene_pd = {
         .vertex_shader   = {
-            .spirv       = VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = scene::VERTEX_SPIRV[..],
+            .entry_point               = scene::VERTEX,
+            .needs_scalar_block_layout = scene::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &scene::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = scene::FRAGMENT_SPIRV[..],
+            .entry_point               = scene::FRAGMENT,
+            .needs_scalar_block_layout = scene::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &scene::FRAGMENT_REFLECTION,
         },
         .color_formats   = color_formats[..],
         .depth_format    = gpu::Format.D32_FLOAT,
@@ -262,7 +266,7 @@ fn void? run(sample_args::Options options) {
 
     sample_camera::OrbitCamera camera = { .pitch = 0.45f, .radius = 19.0f, .target = { 0, 0, 0 } };
 
-    uint min_visible = INSTANCE_COUNT + 1;
+    uint min_visible = abi::INSTANCE_COUNT + 1;
     uint max_visible = 0;
     bool depth_fresh = true;
     long frame = 0;
@@ -351,10 +355,10 @@ fn void? run(sample_args::Options options) {
         )!;
         CullRoot* cull_root = (CullRoot*)gpu::get_span_mapping(device, cull_span).ptr;
         extract_planes(&cull_root.planes[0], view_proj);
-        cull_root.instances_gpu = instances_address;
-        cull_root.args_gpu      = args_address;
-        cull_root.stats_gpu     = stats_address;
-        cull_root.count         = INSTANCE_COUNT;
+        cull_root.instances = { instances_address };
+        cull_root.args      = { args_address };
+        cull_root.stats     = { stats_address };
+        cull_root.count     = abi::INSTANCE_COUNT;
         gpu::GpuAddress cull_root_address = gpu::get_span_address(device, cull_span);
 
         gpu::GpuSpan draw_span = sample_frame_upload::alloc_frame_upload(
@@ -364,8 +368,8 @@ fn void? run(sample_args::Options options) {
         )!;
         SceneDrawRoot* draw_root = (SceneDrawRoot*)gpu::get_span_mapping(device, draw_span).ptr;
         for (uint i = 0; i < 16; i++) draw_root.view_proj.m[i] = view_proj[i];
-        draw_root.instances_gpu = instances_address;
-        draw_root.vertex_gpu    = vertex_address;
+        draw_root.instances = { instances_address };
+        draw_root.vertices  = { vertex_address };
         gpu::GpuAddress draw_root_address = gpu::get_span_address(device, draw_span);
         sample_frame_upload::flush_frame_upload(&upload_batch)!;
 
@@ -409,7 +413,7 @@ fn void? run(sample_args::Options options) {
         gpu::cmd_dispatch(
             commands: &cmd,
             root:     cull_root_address,
-            groups:   { (INSTANCE_COUNT + CULL_TILE - 1) / CULL_TILE, 1, 1 },
+            groups:   { (abi::INSTANCE_COUNT + abi::CULL_TILE - 1) / abi::CULL_TILE, 1, 1 },
         )!;
 
         gpu::Barrier args_ready = {
@@ -468,7 +472,7 @@ fn void? run(sample_args::Options options) {
             vertex_root:   draw_root_address,
             fragment_root: draw_root_address,
             args:          args_span,
-            draw_count:    INSTANCE_COUNT,
+            draw_count:    abi::INSTANCE_COUNT,
         )!;
         gpu::cmd_end_render_pass(&cmd)!;
 
@@ -498,7 +502,7 @@ fn void? run(sample_args::Options options) {
             if (last_graphics.is_valid()) gpu::wait_completion(last_graphics, ulong::max)!;
             gpu::invalidate_mapped_span(device, stats_span)!;
             uint visible = *visible_count;
-            io::printfn("frame %d: visible %d / %d", frame, visible, INSTANCE_COUNT);
+            io::printfn("frame %d: visible %d / %d", frame, visible, abi::INSTANCE_COUNT);
             if (visible < min_visible) min_visible = visible;
             if (visible > max_visible) max_visible = visible;
         }
@@ -529,10 +533,10 @@ fn void? run(sample_args::Options options) {
 
     if (last_graphics.is_valid()) gpu::wait_completion(last_graphics, ulong::max)!;
 
-    if (max_visible == 0 || max_visible > INSTANCE_COUNT) return gpu::INVALID_RESOURCE_STATE~;
+    if (max_visible == 0 || max_visible > abi::INSTANCE_COUNT) return gpu::INVALID_RESOURCE_STATE~;
     if (min_visible >= max_visible) {
         io::printfn("culling never varied: min %d max %d", min_visible, max_visible);
         return gpu::INVALID_RESOURCE_STATE~;
     }
-    io::printfn("visible range over run: %d..%d of %d", min_visible, max_visible, INSTANCE_COUNT);
+    io::printfn("visible range over run: %d..%d of %d", min_visible, max_visible, abi::INSTANCE_COUNT);
 }
