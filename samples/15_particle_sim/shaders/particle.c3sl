@@ -1,0 +1,46 @@
+module particle_sim::particle;
+import c3sl, gpu, particle_sim::abi;
+import std::math;
+
+const float[<2>][6] CORNERS = {
+    { -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f },
+    { -1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f },
+};
+const float[<3>] SLOW = { 0.10f, 0.25f, 0.9f };
+const float[<3>] FAST = { 1.0f, 0.55f, 0.15f };
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<2>] corner   @Location(0);
+    float      speed    @Location(1);
+}
+
+fn Varyings vertex(
+    GraphicsPush{ParticleDrawRoot, ParticleDrawRoot} push @Push,
+    uint vertex_index @VertexIndex,
+    uint instance_index @InstanceIndex,
+) @Vertex {
+    ParticleDrawRoot root = push.vertex_root.load();
+    Particle p = root.particles[instance_index];
+    float[<4>] world = { p.pos_age.x, p.pos_age.y, p.pos_age.z, 1.0f };
+    float[<4>] clip = root.view_proj * world;
+
+    float[<2>] corner = CORNERS[vertex_index];
+    clip.x += corner.x * root.quad_size * clip.w;
+    clip.y += corner.y * root.quad_size * root.aspect * clip.w;
+
+    return {
+        .position = clip,
+        .corner   = corner,
+        .speed    = p.vel_seed.xyz.length(),
+    };
+}
+
+fn float[<4>] fragment(float[<2>] corner @Location(0), float speed @Location(1)) @Fragment {
+    float falloff = math::max(0.0f, 1.0f - corner.dot(corner));
+    float glow = falloff * falloff;
+    float t = math::clamp(speed * 1.4f, 0.0f, 1.0f);
+    float[<3>] color = SLOW * (1.0f - t) + FAST * t;
+    float[<3>] lit = color * glow * 0.35f;
+    return { lit.x, lit.y, lit.z, 1.0f };
+}

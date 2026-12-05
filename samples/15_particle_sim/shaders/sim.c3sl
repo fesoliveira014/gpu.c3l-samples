@@ -1,0 +1,61 @@
+module particle_sim::sim;
+import c3sl, gpu, particle_sim::abi;
+import std::math;
+
+const float MAX_AGE = 6.0f;
+const float FIELD_STRENGTH = 0.9f;
+const float DRAG = 0.985f;
+const float BOUND = 1.5f;
+
+fn float hash1(float n) => c3sl::fract(math::sin(n) * 43758.5453123f);
+
+fn float[<3>] hash3(float n) {
+    float[<3>] h = { hash1(n), hash1(n + 17.13f), hash1(n + 41.79f) };
+    return h * 2.0f - 1.0f;
+}
+
+<* A cheap divergence-light swirl: three sine-gradient octaves curled around y. *>
+fn float[<3>] field(float[<3>] p, float time) {
+    float[<3>] swirl = { -p.z, 0.25f * math::sin(time * 0.4f + p.x * 2.0f), p.x };
+    float[<3>] wave1 = {
+        math::sin(p.y * 3.1f + time),
+        math::sin(p.z * 2.7f - time * 0.8f),
+        math::sin(p.x * 3.7f + time * 0.6f),
+    };
+    float[<3>] wave2 = {
+        math::sin(p.z * 7.3f - time * 1.7f),
+        math::sin(p.x * 6.1f + time * 1.3f),
+        math::sin(p.y * 6.9f - time),
+    };
+    float[<3>] v = swirl * 0.7f;
+    v += wave1 * 0.35f;
+    v += wave2 * 0.12f;
+    return v * FIELD_STRENGTH;
+}
+
+fn void compute(ComputePush{SimRoot} push @Push, uint[<3>] id @GlobalInvocationId)
+    @Compute @LocalSize(abi::SIM_TILE, 1, 1) {
+    SimRoot root = push.root.load();
+    if (id.x >= root.count) return;
+
+    Particle p = root.read[id.x];
+    float[<3>] pos = p.pos_age.xyz;
+    float age = p.pos_age.w + root.dt;
+    float[<3>] vel = p.vel_seed.xyz;
+    float seed = p.vel_seed.w;
+
+    vel = vel * DRAG + field(pos, root.time) * root.dt;
+    pos += vel * root.dt;
+
+    if (age > MAX_AGE || math::abs(pos.x) > BOUND || math::abs(pos.y) > BOUND || math::abs(pos.z) > BOUND) {
+        float[<3>] h = hash3(seed + root.time);
+        pos = { h.x * 0.4f, -1.0f + h.y * 0.1f, h.z * 0.4f };
+        vel = { 0.0f, 0.3f + 0.2f * hash1(seed * 3.3f + root.time), 0.0f };
+        age = MAX_AGE * hash1(seed * 7.7f);
+    }
+
+    root.write[id.x] = {
+        .pos_age  = { pos.x, pos.y, pos.z, age },
+        .vel_seed = { vel.x, vel.y, vel.z, seed },
+    };
+}

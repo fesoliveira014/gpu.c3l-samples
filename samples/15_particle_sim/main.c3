@@ -8,12 +8,11 @@ import sample_capture;
 import sample_frame_upload;
 import sample_window;
 import std::io;
+import particle_sim::abi;
+import particle_sim::particle;
+import particle_sim::sim;
 
-const char[*] SIM_SPIRV  = $embed("shaders/sim.comp.spv");
-const char[*] VERT_SPIRV = $embed("shaders/particle.vert.spv");
-const char[*] FRAG_SPIRV = $embed("shaders/particle.frag.spv");
-
-const usz  PARTICLE_BYTES = PARTICLE_COUNT * 32;
+const usz  PARTICLE_BYTES = abi::PARTICLE_COUNT * Particle::size;
 const float FRAME_DT = 1.0f / 60.0f;
 const usz UPLOAD_BYTES_PER_SLOT = SimRoot::size + ParticleDrawRoot::size;
 
@@ -26,7 +25,7 @@ fn uint pcg_hash(uint x) {
 fn float hash_unit(uint x) => (float)(pcg_hash(x) & 0xFFFFFF) / 16777215.0f;
 
 fn void seed_particles(float* out) {
-    for (uint i = 0; i < PARTICLE_COUNT; i++) {
+    for (uint i = 0; i < abi::PARTICLE_COUNT; i++) {
         usz base = (usz)i * 8;
         out[base]     = hash_unit(i * 4) * 0.8f - 0.4f;
         out[base + 1] = hash_unit(i * 4 + 1) * 2.0f - 1.0f;
@@ -141,8 +140,10 @@ fn void? run(sample_args::Options options) {
 
     gpu::ComputePipelineDesc sim_pd = {
         .shader = {
-            .spirv       = SIM_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = sim::COMPUTE_SPIRV[..],
+            .entry_point               = sim::COMPUTE,
+            .needs_scalar_block_layout = sim::COMPUTE_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &sim::COMPUTE_REFLECTION,
         },
         .debug_name = "particle_sim",
     };
@@ -164,12 +165,16 @@ fn void? run(sample_args::Options options) {
     }};
     gpu::GraphicsPipelineDesc draw_pd = {
         .vertex_shader   = {
-            .spirv       = VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = particle::VERTEX_SPIRV[..],
+            .entry_point               = particle::VERTEX,
+            .needs_scalar_block_layout = particle::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &particle::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = particle::FRAGMENT_SPIRV[..],
+            .entry_point               = particle::FRAGMENT,
+            .needs_scalar_block_layout = particle::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &particle::FRAGMENT_REFLECTION,
         },
         .color_formats   = color_formats[..],
         .debug_name      = "particle_draw",
@@ -247,9 +252,9 @@ fn void? run(sample_args::Options options) {
             alignment: 16,
         )!;
         SimRoot* sim_root = (SimRoot*)gpu::get_span_mapping(device, sim_span).ptr;
-        sim_root.read_gpu  = read_address;
-        sim_root.write_gpu = write_address;
-        sim_root.count     = PARTICLE_COUNT;
+        sim_root.read      = { read_address };
+        sim_root.write     = { write_address };
+        sim_root.count     = abi::PARTICLE_COUNT;
         sim_root.dt        = FRAME_DT;
         sim_root.time      = (float)frame * FRAME_DT;
         gpu::GpuAddress sim_root_address = gpu::get_span_address(device, sim_span);
@@ -268,11 +273,8 @@ fn void? run(sample_args::Options options) {
                 far:           20.0f,
             ),
             view);
-        for (uint c = 0; c < 4; c++) {
-            gpu::Vec4f* cols = &draw_root.view_proj_c0;
-            cols[c] = { view_proj[c * 4], view_proj[c * 4 + 1], view_proj[c * 4 + 2], view_proj[c * 4 + 3] };
-        }
-        draw_root.particles_gpu = write_address;
+        for (uint i = 0; i < 16; i++) draw_root.view_proj.m[i] = view_proj[i];
+        draw_root.particles     = { write_address };
         draw_root.aspect        = (float)swapchain_info.width / (float)swapchain_info.height;
         draw_root.quad_size     = 0.0045f;
         gpu::GpuAddress draw_root_address = gpu::get_span_address(device, draw_span);
@@ -284,7 +286,7 @@ fn void? run(sample_args::Options options) {
         gpu::cmd_dispatch(
             commands: &sim_cmd,
             root:     sim_root_address,
-            groups:   { (PARTICLE_COUNT + SIM_TILE - 1) / SIM_TILE, 1, 1 },
+            groups:   { (abi::PARTICLE_COUNT + abi::SIM_TILE - 1) / abi::SIM_TILE, 1, 1 },
         )!;
         gpu::ExecutableCommandList[1] sim_lists = { gpu::end_commands(&sim_cmd)! };
         defer (void)gpu::discard_executable_commands(&sim_lists[0]);
@@ -328,7 +330,7 @@ fn void? run(sample_args::Options options) {
             vertex_root:    draw_root_address,
             fragment_root:  draw_root_address,
             vertex_count:   6,
-            instance_count: PARTICLE_COUNT,
+            instance_count: abi::PARTICLE_COUNT,
         )!;
         gpu::cmd_end_render_pass(&cmd)!;
 
