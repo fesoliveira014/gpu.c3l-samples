@@ -108,7 +108,7 @@ fn OwnedSpan? allocate_span(
     defer catch (void)gpu::free_allocation(device, &allocation);
     return {
         .allocation = allocation,
-        .span       = gpu::get_allocation_span(device, allocation)!,
+        .span       = gpu::get_allocation_span(device, allocation),
     };
 }
 
@@ -408,7 +408,7 @@ fn OutputTarget? create_output_target(
 
 fn void? destroy_output_target(gpu::Device* device, OutputTarget* target) {
     if (target.view.is_valid()) {
-        gpu::destroy_texture_view(device, target.view)!;
+        gpu::destroy_texture_view(device, target.view);
         target.view = {};
     }
     if (target.texture.is_valid()) {
@@ -478,7 +478,7 @@ fn OwnedSpan? create_sbt(
     gpu::RayTracingShaderBindingTable* table,
 ) {
     gpu::RayTracingPipelineInfo info =
-        gpu::get_ray_tracing_pipeline_info(device, pipeline)!;
+        gpu::get_ray_tracing_pipeline_info(device, pipeline);
     if (info.ray_generation.group_count != 1
         || info.miss.group_count != 2
         || info.hit.group_count != 1
@@ -516,7 +516,7 @@ fn OwnedSpan? create_sbt(
         group_count: info.total_group_count,
         out:         handles,
     )!;
-    char[] mapped = gpu::get_span_mapping(device, sbt.span)!;
+    char[] mapped = gpu::get_span_mapping(device, sbt.span);
     usz[4] offsets;
     offsets[info.ray_generation.first_group] = raygen_offset;
     for (uint i = 0; i < info.miss.group_count; i++) {
@@ -531,21 +531,21 @@ fn OwnedSpan? create_sbt(
     }
     gpu::flush_mapped_span(device, sbt.span)!;
     table.ray_generation = {
-        .span = sbt.span.checked_subspan(raygen_offset, stride)!,
+        .span = sbt.span.subspan(raygen_offset, stride),
         .stride = stride,
     };
     table.miss = {
-        .span = sbt.span.checked_subspan(
+        .span = sbt.span.subspan(
             miss_offset,
             (usz)info.miss.group_count * stride,
-        )!,
+        ),
         .stride = stride,
     };
     table.hit = {
-        .span = sbt.span.checked_subspan(
+        .span = sbt.span.subspan(
             hit_offset,
             (usz)info.hit.group_count * stride,
-        )!,
+        ),
         .stride = stride,
     };
     return sbt;
@@ -602,7 +602,7 @@ fn void? validate_pixels(
     gpu::CompletionPoint completion = gpu::submit(allocator.queue, &submit)!;
     gpu::wait_completion(completion)!;
     gpu::invalidate_mapped_span(&allocator.device, readback.span)!;
-    char[] pixels = gpu::get_span_mapping(&allocator.device, readback.span)!;
+    char[] pixels = gpu::get_span_mapping(&allocator.device, readback.span);
     // Fixed-seed 768x768 Lavapipe reference; positions scale with output.
     ValidationProbe[5] probes = {
         {
@@ -701,7 +701,7 @@ fn void? run(String[] args) {
     defer util::destroy_device_context(&context);
     defer (void)gpu::wait_swapchain_presentations(&context.device, context.swapchain);
     gpu::Device* device = &context.device;
-    gpu::DeviceCaps caps = gpu::get_device_caps(device)!;
+    gpu::DeviceCaps caps = gpu::get_device_caps(device);
     if (caps.ray_tracing_pipelines.max_recursion_depth < 2) {
         return gpu::UNSUPPORTED_FEATURE~;
     }
@@ -732,8 +732,8 @@ fn void? run(String[] args) {
     )!;
     defer (void)free_span(device, &materials);
     write_cornell_geometry(
-        (gpu::Vec4f*)gpu::get_span_mapping(device, vertices.span)!.ptr,
-        (uint*)gpu::get_span_mapping(device, materials.span)!.ptr,
+        (gpu::Vec4f*)gpu::get_span_mapping(device, vertices.span).ptr,
+        (uint*)gpu::get_span_mapping(device, materials.span).ptr,
     );
     gpu::flush_mapped_span(device, vertices.span)!;
     gpu::flush_mapped_span(device, materials.span)!;
@@ -787,7 +787,7 @@ fn void? run(String[] args) {
     *(gpu::AccelerationStructureInstance*)gpu::get_span_mapping(
         device,
         instances.span,
-    )!.ptr = instance;
+    ).ptr = instance;
     gpu::flush_mapped_span(device, instances.span)!;
 
     gpu::AccelerationStructureDesc tlas_desc = {
@@ -961,7 +961,7 @@ fn void? run(String[] args) {
         sample_frame_upload::FrameUploadBatch upload =
             sample_frame_upload::begin_frame_upload(&upload_ring)!;
         defer catch if (upload.ring != null) {
-            (void)sample_frame_upload::cancel_frame_upload(&upload);
+            sample_frame_upload::cancel_frame_upload(&upload);
         };
         float[<3>] forward;
         float[<3>] right;
@@ -980,7 +980,7 @@ fn void? run(String[] args) {
         CornellRoot* root = (CornellRoot*)gpu::get_span_mapping(
             device,
             root_span,
-        )!.ptr;
+        ).ptr;
         root.camera_position = {
             camera.position[0], camera.position[1], camera.position[2], 0.0,
         };
@@ -1000,8 +1000,8 @@ fn void? run(String[] args) {
             0.0,
         };
         root.light_radiance = CORNELL_LIGHT_RADIANCE;
-        root.vertex_gpu = gpu::get_span_address(device, vertices.span)!;
-        root.material_gpu = gpu::get_span_address(device, materials.span)!;
+        root.vertex_gpu = gpu::get_span_address(device, vertices.span);
+        root.material_gpu = gpu::get_span_address(device, materials.span);
         root.output_texture = output.view.index;
         root.tlas = tlas_view.index;
         root.width = output.width;
@@ -1009,7 +1009,7 @@ fn void? run(String[] args) {
         root.sample_index = sample_index;
         root.seed = FIXED_SEED;
         gpu::GpuAddress root_address =
-            gpu::get_span_address(device, root_span)!;
+            gpu::get_span_address(device, root_span);
 
         gpu::GpuSpan display_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload,
@@ -1019,11 +1019,11 @@ fn void? run(String[] args) {
         DisplayRoot* display = (DisplayRoot*)gpu::get_span_mapping(
             device,
             display_span,
-        )!.ptr;
+        ).ptr;
         display.output_texture = output.view.index;
         display.heap_sampler = display_sampler;
         gpu::GpuAddress display_address =
-            gpu::get_span_address(device, display_span)!;
+            gpu::get_span_address(device, display_span);
 
         gpu::CommandList commands = gpu::begin_commands(&context.command_allocator)!;
         defer (void)gpu::discard_commands(&commands);
@@ -1033,7 +1033,7 @@ fn void? run(String[] args) {
             texture: output.texture,
             before:  output.state,
             after:   ray_state,
-        )!;
+        );
         gpu::cmd_texture_barrier(&commands, &to_trace)!;
         gpu::cmd_bind_pipeline(&commands, ray_pipeline)!;
         gpu::cmd_trace_rays(
@@ -1048,7 +1048,7 @@ fn void? run(String[] args) {
             texture: output.texture,
             before:  ray_state,
             after:   sampled_state,
-        )!;
+        );
         gpu::cmd_texture_barrier(&commands, &to_sample)!;
         output.state = sampled_state;
 
@@ -1060,7 +1060,7 @@ fn void? run(String[] args) {
                 .stages = { .color_output },
                 .access = { .read, .write },
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&commands, &to_attachment)!;
         gpu::ColorTargetDesc[1] colors = {{
             .view = acquired.attachment_view,
@@ -1077,7 +1077,7 @@ fn void? run(String[] args) {
             gpu::color_blend_disabled(),
         };
         gpu::GraphicsState graphics =
-            gpu::render_geometry_state(pass.width, pass.height)!;
+            gpu::render_geometry_state(pass.width, pass.height);
         graphics.color.targets = target_state[..];
         gpu::cmd_begin_render_pass(&commands, &pass)!;
         gpu::cmd_bind_pipeline(&commands, display_pipeline)!;
@@ -1107,7 +1107,7 @@ fn void? run(String[] args) {
             .readiness_before = { .color_output },
         };
         last_frame = gpu::submit(context.queue, &submit)!;
-        sample_frame_upload::retire_frame_upload(&upload, last_frame)!;
+        sample_frame_upload::retire_frame_upload(&upload, last_frame);
 
         bool final_frame = options.frames > 0 && frame == options.frames - 1;
         if (validation && final_frame) {

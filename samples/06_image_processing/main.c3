@@ -66,8 +66,8 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation bins = gpu::allocate_memory(device, &bins_desc)!;
     defer (void)gpu::free_allocation(device, &bins);
-    gpu::GpuSpan bins_span = gpu::get_allocation_span(device, bins)!;
-    uint* bin_counts = (uint*)gpu::get_span_mapping(device, bins_span)!.ptr;
+    gpu::GpuSpan bins_span = gpu::get_allocation_span(device, bins);
+    uint* bin_counts = (uint*)gpu::get_span_mapping(device, bins_span).ptr;
 
     gpu::ComputePipelineDesc gen_pd = {
         .shader = {
@@ -106,31 +106,31 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation roots_allocation = gpu::allocate_memory(device, &roots_desc)!;
     defer (void)gpu::free_allocation(device, &roots_allocation);
-    gpu::GpuSpan roots_span = gpu::get_allocation_span(device, roots_allocation)!;
+    gpu::GpuSpan roots_span = gpu::get_allocation_span(device, roots_allocation);
 
-    gpu::GpuSpan gen_span = roots_span.checked_subspan(0, GenerateRoot::size)!;
-    GenerateRoot* gen_root = (GenerateRoot*)gpu::get_span_mapping(device, gen_span)!.ptr;
+    gpu::GpuSpan gen_span = roots_span.subspan(0, GenerateRoot::size);
+    GenerateRoot* gen_root = (GenerateRoot*)gpu::get_span_mapping(device, gen_span).ptr;
     gen_root.target = index_a;
     gen_root.size   = IMAGE_SIZE;
     gen_root.seed   = 3.7f;
 
-    gpu::GpuSpan blur_h_span = roots_span.checked_subspan(GenerateRoot::size, BlurRoot::size)!;
-    BlurRoot* blur_h = (BlurRoot*)gpu::get_span_mapping(device, blur_h_span)!.ptr;
+    gpu::GpuSpan blur_h_span = roots_span.subspan(GenerateRoot::size, BlurRoot::size);
+    BlurRoot* blur_h = (BlurRoot*)gpu::get_span_mapping(device, blur_h_span).ptr;
     blur_h.src        = index_a;
     blur_h.dst        = index_b;
     blur_h.size       = IMAGE_SIZE;
     blur_h.horizontal = 1;
 
-    gpu::GpuSpan blur_v_span = roots_span.checked_subspan(GenerateRoot::size + BlurRoot::size, BlurRoot::size)!;
-    BlurRoot* blur_v = (BlurRoot*)gpu::get_span_mapping(device, blur_v_span)!.ptr;
+    gpu::GpuSpan blur_v_span = roots_span.subspan(GenerateRoot::size + BlurRoot::size, BlurRoot::size);
+    BlurRoot* blur_v = (BlurRoot*)gpu::get_span_mapping(device, blur_v_span).ptr;
     blur_v.src        = index_b;
     blur_v.dst        = index_a;
     blur_v.size       = IMAGE_SIZE;
     blur_v.horizontal = 0;
 
-    gpu::GpuSpan hist_span = roots_span.checked_subspan(GenerateRoot::size + 2 * BlurRoot::size, HistogramRoot::size)!;
-    HistogramRoot* hist_root = (HistogramRoot*)gpu::get_span_mapping(device, hist_span)!.ptr;
-    hist_root.bins_gpu = gpu::get_span_address(device, bins_span)!;
+    gpu::GpuSpan hist_span = roots_span.subspan(GenerateRoot::size + 2 * BlurRoot::size, HistogramRoot::size);
+    HistogramRoot* hist_root = (HistogramRoot*)gpu::get_span_mapping(device, hist_span).ptr;
+    hist_root.bins_gpu = gpu::get_span_address(device, bins_span);
     hist_root.src      = index_a;
     hist_root.size     = IMAGE_SIZE;
     gpu::flush_mapped_span(device, roots_span)!;
@@ -161,7 +161,7 @@ fn void? run(sample_args::Options options) {
     gpu::cmd_bind_pipeline(&cmd, gen_pipe)!;
     gpu::cmd_dispatch(
         commands: &cmd,
-        root:     gpu::get_span_address(device, gen_span)!,
+        root:     gpu::get_span_address(device, gen_span),
         groups:   { TILE_GROUPS, TILE_GROUPS, 1 },
     )!;
 
@@ -176,7 +176,7 @@ fn void? run(sample_args::Options options) {
     gpu::cmd_bind_pipeline(&cmd, blur_pipe)!;
     gpu::cmd_dispatch(
         commands: &cmd,
-        root:     gpu::get_span_address(device, blur_h_span)!,
+        root:     gpu::get_span_address(device, blur_h_span),
         groups:   { STRIP_GROUPS, IMAGE_SIZE, 1 },
     )!;
 
@@ -193,7 +193,7 @@ fn void? run(sample_args::Options options) {
 
     gpu::cmd_dispatch(
         commands: &cmd,
-        root:     gpu::get_span_address(device, blur_v_span)!,
+        root:     gpu::get_span_address(device, blur_v_span),
         groups:   { STRIP_GROUPS, IMAGE_SIZE, 1 },
     )!;
 
@@ -202,7 +202,7 @@ fn void? run(sample_args::Options options) {
     gpu::cmd_bind_pipeline(&cmd, hist_pipe)!;
     gpu::cmd_dispatch(
         commands: &cmd,
-        root:     gpu::get_span_address(device, hist_span)!,
+        root:     gpu::get_span_address(device, hist_span),
         groups:   { TILE_GROUPS, TILE_GROUPS, 1 },
     )!;
 

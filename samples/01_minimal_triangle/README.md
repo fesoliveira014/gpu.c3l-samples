@@ -15,7 +15,7 @@ It demonstrates:
   `gl_VertexIndex`, and the draw passes zero roots.
 - One command list per frame: clear, draw, submit against the acquire
   readiness point, wait for completion, present.
-- No shader ABI schema, no allocations, no descriptors.
+- No shader types, no allocations, no descriptors.
 
 To stay minimal, the sample takes no flags and panics on any fault. It creates
 a 512×512 swapchain once and does not recover from resize or minimize. It waits

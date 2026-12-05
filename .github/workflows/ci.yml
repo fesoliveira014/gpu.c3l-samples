@@ -6,7 +6,7 @@ on:
   pull_request:
 
 env:
-  C3C_VERSION: "0.8.5_1"
+  C3C_VERSION: "0.8.6"
   VULKAN_SDK_VERSION: "1.4.357.0"
 
 jobs:
@@ -65,8 +65,8 @@ jobs:
           echo "LD_LIBRARY_PATH=$SDK_ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/bin" >> "$GITHUB_PATH"
 
-      - name: ABI check and shader build
-        run: python3 scripts/build_shaders.py --check
+      - name: Shader build
+        run: python3 scripts/build_shaders.py
 
       - name: Run samples
         run: |

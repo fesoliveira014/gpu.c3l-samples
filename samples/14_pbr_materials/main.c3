@@ -200,10 +200,10 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation vertex_allocation = gpu::allocate_memory(device, &vertex_desc)!;
     defer (void)gpu::free_allocation(device, &vertex_allocation);
-    gpu::GpuSpan vertex_span = gpu::get_allocation_span(device, vertex_allocation)!;
-    write_sphere_vertices((float*)gpu::get_span_mapping(device, vertex_span)!.ptr);
+    gpu::GpuSpan vertex_span = gpu::get_allocation_span(device, vertex_allocation);
+    write_sphere_vertices((float*)gpu::get_span_mapping(device, vertex_span).ptr);
     gpu::flush_mapped_span(device, vertex_span)!;
-    gpu::GpuAddress vertex_address = gpu::get_span_address(device, vertex_span)!;
+    gpu::GpuAddress vertex_address = gpu::get_span_address(device, vertex_span);
 
     gpu::TextureHandle[TEXTURE_COUNT] textures;
     gpu::TextureView[TEXTURE_COUNT] texture_views;
@@ -246,8 +246,8 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation staging_allocation = gpu::allocate_memory(device, &staging_desc)!;
     defer (void)gpu::free_allocation(device, &staging_allocation);
-    gpu::GpuSpan staging_span = gpu::get_allocation_span(device, staging_allocation)!;
-    char* staging_texels = (char*)gpu::get_span_mapping(device, staging_span)!.ptr;
+    gpu::GpuSpan staging_span = gpu::get_allocation_span(device, staging_allocation);
+    char* staging_texels = (char*)gpu::get_span_mapping(device, staging_span).ptr;
     write_texels(staging_texels, false);
     write_texels(staging_texels + TEX_SIZE * TEX_SIZE * 4, true);
     gpu::flush_mapped_span(device, staging_span)!;
@@ -261,10 +261,10 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation instances_allocation = gpu::allocate_memory(device, &instances_desc)!;
     defer (void)gpu::free_allocation(device, &instances_allocation);
-    gpu::GpuSpan instances_span = gpu::get_allocation_span(device, instances_allocation)!;
-    write_instances((SphereInstance*)gpu::get_span_mapping(device, instances_span)!.ptr);
+    gpu::GpuSpan instances_span = gpu::get_allocation_span(device, instances_allocation);
+    write_instances((SphereInstance*)gpu::get_span_mapping(device, instances_span).ptr);
     gpu::flush_mapped_span(device, instances_span)!;
-    gpu::GpuAddress instances_address = gpu::get_span_address(device, instances_span)!;
+    gpu::GpuAddress instances_address = gpu::get_span_address(device, instances_span);
 
     gpu::AllocationDesc materials_desc = {
         .size         = MATERIAL_COUNT * Material::size,
@@ -275,11 +275,11 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation materials_allocation = gpu::allocate_memory(device, &materials_desc)!;
     defer (void)gpu::free_allocation(device, &materials_allocation);
-    gpu::GpuSpan materials_span = gpu::get_allocation_span(device, materials_allocation)!;
-    Material* material_data = (Material*)gpu::get_span_mapping(device, materials_span)!.ptr;
+    gpu::GpuSpan materials_span = gpu::get_allocation_span(device, materials_allocation);
+    Material* material_data = (Material*)gpu::get_span_mapping(device, materials_span).ptr;
     write_materials(material_data, texture_indices[0], texture_indices[1]);
     gpu::flush_mapped_span(device, materials_span)!;
-    gpu::GpuAddress materials_address = gpu::get_span_address(device, materials_span)!;
+    gpu::GpuAddress materials_address = gpu::get_span_address(device, materials_span);
 
     gpu::Format[1] color_formats = { swapchain_info.format };
     gpu::ColorTargetState[1] color_targets = {
@@ -384,7 +384,7 @@ fn void? run(sample_args::Options options) {
             sample_frame_upload::begin_frame_upload(&upload_ring)!;
         defer catch {
             if (upload_batch.ring != null) {
-                (void)sample_frame_upload::cancel_frame_upload(&upload_batch);
+                sample_frame_upload::cancel_frame_upload(&upload_batch);
             }
         };
         gpu::GpuSpan root_span = sample_frame_upload::alloc_frame_upload(
@@ -392,7 +392,7 @@ fn void? run(sample_args::Options options) {
             size:      PbrRoot::size,
             alignment: 16,
         )!;
-        PbrRoot* root = (PbrRoot*)gpu::get_span_mapping(device, root_span)!.ptr;
+        PbrRoot* root = (PbrRoot*)gpu::get_span_mapping(device, root_span).ptr;
         write_matrix(&root.view_proj_c0, view_proj);
         float[<3>] cam_pos = camera.position();
         root.camera_pos     = { cam_pos[0], cam_pos[1], cam_pos[2], 1.0f };
@@ -400,7 +400,7 @@ fn void? run(sample_args::Options options) {
         root.instances_gpu  = instances_address;
         root.materials_gpu  = materials_address;
         root.albedo_sampler = albedo_sampler;
-        gpu::GpuAddress root_address = gpu::get_span_address(device, root_span)!;
+        gpu::GpuAddress root_address = gpu::get_span_address(device, root_span);
         sample_frame_upload::flush_frame_upload(&upload_batch)!;
 
         gpu::CommandList cmd = gpu::begin_commands(&context.command_allocator)!;
@@ -419,7 +419,7 @@ fn void? run(sample_args::Options options) {
                 };
                 gpu::cmd_texture_barrier(&cmd, &to_dst)!;
                 usz byte_offset = (usz)i * TEX_SIZE * TEX_SIZE * 4;
-                gpu::GpuSpan slice = staging_span.checked_subspan(byte_offset, TEX_SIZE * TEX_SIZE * 4)!;
+                gpu::GpuSpan slice = staging_span.subspan(byte_offset, TEX_SIZE * TEX_SIZE * 4);
                 gpu::BufferTextureCopyDesc upload = { .src = slice, .texture = textures[i] };
                 gpu::cmd_copy_buffer_to_texture(&cmd, &upload)!;
                 gpu::TextureBarrier to_read = {
@@ -458,7 +458,7 @@ fn void? run(sample_args::Options options) {
                 .stages = { .color_output },
                 .access = { .read, .write },
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_attach)!;
 
         gpu::ColorTargetDesc[1] colors = {{
@@ -476,7 +476,7 @@ fn void? run(sample_args::Options options) {
         };
         gpu::RenderPassDesc pass = { .colors = colors[..], .depth = &depth_target, .width = width, .height = height };
         gpu::GraphicsState graphics =
-            gpu::render_geometry_state(pass.width, pass.height)!;
+            gpu::render_geometry_state(pass.width, pass.height);
         graphics.raster = {
             .cull_mode = gpu::CullMode.BACK,
         };
@@ -508,7 +508,7 @@ fn void? run(sample_args::Options options) {
             after:   {
                 .layout = gpu::TextureLayout.PRESENT,
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_present)!;
         gpu::ExecutableCommandList[1] lists = { gpu::end_commands(&cmd)! };
         defer (void)gpu::discard_executable_commands(&lists[0]);
@@ -518,7 +518,7 @@ fn void? run(sample_args::Options options) {
             .readiness_before = { .color_output },
         };
         last_graphics = gpu::submit(context.queue, &submit)!;
-        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics)!;
+        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics);
 
         if (options.capture_frame(frame)) {
             sample_capture::capture_texture_png(

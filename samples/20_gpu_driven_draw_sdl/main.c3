@@ -96,7 +96,7 @@ fn void? run(sample_args::Options options) {
         )!;
     defer (void)sample_frame_upload::destroy_frame_upload_ring(&upload_ring);
 
-    gpu::DeviceCaps caps = gpu::get_device_caps(device)!;
+    gpu::DeviceCaps caps = gpu::get_device_caps(device);
     bool use_generated = caps.generated_work
         && caps.max_generated_work_count >= INSTANCES;
     bool use_count = !use_generated && caps.draw_indirect_count;
@@ -235,7 +235,7 @@ fn void? run(sample_args::Options options) {
             sample_frame_upload::begin_frame_upload(&upload_ring)!;
         defer catch {
             if (upload_batch.ring != null) {
-                (void)sample_frame_upload::cancel_frame_upload(&upload_batch);
+                sample_frame_upload::cancel_frame_upload(&upload_batch);
             }
         };
 
@@ -246,7 +246,7 @@ fn void? run(sample_args::Options options) {
             size:      INSTANCES * Instance::size,
             alignment: 16,
         )!;
-        Instance* instances = (Instance*)gpu::get_span_mapping(device, instances_span)!.ptr;
+        Instance* instances = (Instance*)gpu::get_span_mapping(device, instances_span).ptr;
         for (uint y = 0; y < GRID; y++) {
             for (uint x = 0; x < GRID; x++) {
                 uint i = y * GRID + x;
@@ -259,24 +259,24 @@ fn void? run(sample_args::Options options) {
                 };
             }
         }
-        gpu::GpuAddress instances_address = gpu::get_span_address(device, instances_span)!;
+        gpu::GpuAddress instances_address = gpu::get_span_address(device, instances_span);
 
         gpu::GpuSpan corners_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload_batch,
             size:      4 * 8,
             alignment: 16,
         )!;
-        float* corners = (float*)gpu::get_span_mapping(device, corners_span)!.ptr;
+        float* corners = (float*)gpu::get_span_mapping(device, corners_span).ptr;
         float[8] corner_data = { -1.0f, -1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, 1.0f };
         for (uint i = 0; i < 8; i++) corners[i] = corner_data[i];
-        gpu::GpuAddress corners_address = gpu::get_span_address(device, corners_span)!;
+        gpu::GpuAddress corners_address = gpu::get_span_address(device, corners_span);
 
         gpu::GpuSpan index_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload_batch,
             size:      6 * 4,
             alignment: 4,
         )!;
-        uint* indices = (uint*)gpu::get_span_mapping(device, index_span)!.ptr;
+        uint* indices = (uint*)gpu::get_span_mapping(device, index_span).ptr;
         uint[6] index_data = { 0, 1, 2, 2, 1, 3 };
         for (uint i = 0; i < 6; i++) indices[i] = index_data[i];
 
@@ -285,7 +285,7 @@ fn void? run(sample_args::Options options) {
             size:      ARGS_UPLOAD_BYTES,
             alignment: 16,
         )!;
-        gpu::GpuAddress args_address = gpu::get_span_address(device, args_span)!;
+        gpu::GpuAddress args_address = gpu::get_span_address(device, args_span);
 
         gpu::GpuSpan generated_records_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload_batch,
@@ -295,16 +295,16 @@ fn void? run(sample_args::Options options) {
         gpu::GpuAddress generated_records_address = gpu::get_span_address(
             device,
             generated_records_span,
-        )!;
+        );
 
         gpu::GpuSpan count_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload_batch,
             size:      uint::size,
             alignment: 4,
         )!;
-        uint* draw_count = (uint*)gpu::get_span_mapping(device, count_span)!.ptr;
+        uint* draw_count = (uint*)gpu::get_span_mapping(device, count_span).ptr;
         *draw_count = use_generated ? 0 : INSTANCES;
-        gpu::GpuAddress count_address = gpu::get_span_address(device, count_span)!;
+        gpu::GpuAddress count_address = gpu::get_span_address(device, count_span);
 
         gpu::GpuSpan draw_roots_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload_batch,
@@ -314,7 +314,7 @@ fn void? run(sample_args::Options options) {
         DrawRoot* draw_roots = (DrawRoot*)gpu::get_span_mapping(
             device,
             draw_roots_span,
-        )!.ptr;
+        ).ptr;
         draw_roots[0] = {
             .corners_gpu   = corners_address,
             .instances_gpu = instances_address,
@@ -322,7 +322,7 @@ fn void? run(sample_args::Options options) {
         gpu::GpuAddress draw_roots_address = gpu::get_span_address(
             device,
             draw_roots_span,
-        )!;
+        );
 
         gpu::GpuSpan fragment_roots_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload_batch,
@@ -332,12 +332,12 @@ fn void? run(sample_args::Options options) {
         FragmentRoot* fragment_roots = (FragmentRoot*)gpu::get_span_mapping(
             device,
             fragment_roots_span,
-        )!.ptr;
+        ).ptr;
         fragment_roots[0].tint = { 1.0f, 1.0f, 1.0f, 1.0f };
         gpu::GpuAddress fragment_roots_address = gpu::get_span_address(
             device,
             fragment_roots_span,
-        )!;
+        );
 
         gpu::GpuSpan build_root_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload_batch,
@@ -347,7 +347,7 @@ fn void? run(sample_args::Options options) {
         BuildRoot* build_root = (BuildRoot*)gpu::get_span_mapping(
             device,
             build_root_span,
-        )!.ptr;
+        ).ptr;
         *build_root = {
             .instances_gpu                = instances_address,
             .args_gpu                     = args_address,
@@ -363,7 +363,7 @@ fn void? run(sample_args::Options options) {
         gpu::GpuAddress build_root_address = gpu::get_span_address(
             device,
             build_root_span,
-        )!;
+        );
 
         gpu::CommandList cmd = gpu::begin_commands(&context.command_allocator)!;
         defer (void)gpu::discard_commands(&cmd);
@@ -393,7 +393,7 @@ fn void? run(sample_args::Options options) {
                 .stages = { .color_output },
                 .access = { .read, .write },
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_attach)!;
 
         gpu::ColorTargetDesc[1] colors = {{
@@ -408,7 +408,7 @@ fn void? run(sample_args::Options options) {
             .height = swapchain_info.height,
         };
         gpu::GraphicsState graphics =
-            gpu::render_geometry_state(pass.width, pass.height)!;
+            gpu::render_geometry_state(pass.width, pass.height);
         graphics.color.targets = color_targets[..];
         gpu::cmd_begin_render_pass(&cmd, &pass)!;
         gpu::cmd_bind_pipeline(&cmd, pipeline)!;
@@ -465,7 +465,7 @@ fn void? run(sample_args::Options options) {
             .readiness_before = { .color_output },
         };
         last_graphics = gpu::submit(context.queue, &submit)!;
-        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics)!;
+        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics);
 
         if (options.capture_frame(frame)) {
             sample_capture::capture_texture_png(

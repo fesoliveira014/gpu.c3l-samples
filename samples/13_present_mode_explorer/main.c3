@@ -129,7 +129,7 @@ fn ModeStats? run_mode_window(
             sample_frame_upload::begin_frame_upload(upload_ring)!;
         defer catch {
             if (upload.ring != null) {
-                (void)sample_frame_upload::cancel_frame_upload(&upload);
+                sample_frame_upload::cancel_frame_upload(&upload);
             }
         };
         gpu::GpuSpan root_span = sample_frame_upload::alloc_frame_upload(
@@ -137,10 +137,10 @@ fn ModeStats? run_mode_window(
             size:      ExplorerRoot::size,
             alignment: 16,
         )!;
-        ExplorerRoot* root = (ExplorerRoot*)gpu::get_span_mapping(device, root_span)!.ptr;
+        ExplorerRoot* root = (ExplorerRoot*)gpu::get_span_mapping(device, root_span).ptr;
         float bar = (float)(frame % 100) / 100.0f;
         root.params = { (float)frame * 0.04f, bar, (float)*width, (float)*height };
-        gpu::GpuAddress root_address = gpu::get_span_address(device, root_span)!;
+        gpu::GpuAddress root_address = gpu::get_span_address(device, root_span);
         sample_frame_upload::flush_frame_upload(&upload)!;
 
         gpu::CommandList cmd = gpu::begin_commands(command_allocator)!;
@@ -153,7 +153,7 @@ fn ModeStats? run_mode_window(
                 .stages = { .color_output },
                 .access = { .read, .write },
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_attach)!;
 
         gpu::ColorTargetDesc[1] colors = {{
@@ -164,7 +164,7 @@ fn ModeStats? run_mode_window(
         }};
         gpu::RenderPassDesc pass = { .colors = colors[..], .width = *width, .height = *height };
         gpu::GraphicsState graphics =
-            gpu::render_geometry_state(pass.width, pass.height)!;
+            gpu::render_geometry_state(pass.width, pass.height);
         graphics.color.targets = pipeline.color_targets[..];
         gpu::cmd_begin_render_pass(&cmd, &pass)!;
         gpu::cmd_bind_pipeline(&cmd, pipeline.handle)!;
@@ -188,7 +188,7 @@ fn ModeStats? run_mode_window(
             after:   {
                 .layout = gpu::TextureLayout.PRESENT,
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_present)!;
         gpu::ExecutableCommandList[1] lists = { gpu::end_commands(&cmd)! };
         defer (void)gpu::discard_executable_commands(&lists[0]);
@@ -198,7 +198,7 @@ fn ModeStats? run_mode_window(
             .readiness_before = { .color_output },
         };
         last_graphics = gpu::submit(command_allocator.queue, &submit)!;
-        sample_frame_upload::retire_frame_upload(&upload, last_graphics)!;
+        sample_frame_upload::retire_frame_upload(&upload, last_graphics);
 
         if (frame == capture_at) {
             sample_capture::capture_texture_png(
@@ -256,7 +256,7 @@ fn void? run(sample_args::Options options) {
 
     gpu::Device device = sample_window::create_presentation_device(&runtime, &surface)!;
     defer (void)gpu::destroy_device(&device);
-    gpu::Queue graphics_queue = gpu::get_queue(&device, gpu::QueueKind.GRAPHICS)!;
+    gpu::Queue graphics_queue = gpu::get_queue(&device, gpu::QueueKind.GRAPHICS);
     gpu::CommandAllocator graphics_allocator =
         gpu::create_command_allocator(&device, graphics_queue)!;
     defer (void)gpu::destroy_command_allocator(&graphics_allocator);
@@ -309,7 +309,7 @@ fn void? run(sample_args::Options options) {
             (void)sample_window::destroy_swapchain_when_ready(&device, swapchain);
         }
     }
-    gpu::SwapchainInfo swapchain_info = gpu::get_swapchain_info(&device, swapchain)!;
+    gpu::SwapchainInfo swapchain_info = gpu::get_swapchain_info(&device, swapchain);
     gpu::PresentModeSupport support = gpu::get_present_mode_support(&device, swapchain)!;
     if (!support.fifo) {
         io::printn("present_mode_explorer: driver does not report FIFO — spec violation");
@@ -338,7 +338,7 @@ fn void? run(sample_args::Options options) {
             mode_desc.present_mode = mode;
             mode_desc.debug_name   = "explorer_mode";
             swapchain = gpu::create_swapchain(&device, &surface, &mode_desc)!;
-            swapchain_info = gpu::get_swapchain_info(&device, swapchain)!;
+            swapchain_info = gpu::get_swapchain_info(&device, swapchain);
         }
         ModeStats stats = run_mode_window(
             device:            &device,

@@ -179,10 +179,10 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation vertex_allocation = gpu::allocate_memory(device, &vertex_desc)!;
     defer (void)gpu::free_allocation(device, &vertex_allocation);
-    gpu::GpuSpan vertex_span = gpu::get_allocation_span(device, vertex_allocation)!;
-    write_cube_vertices((float*)gpu::get_span_mapping(device, vertex_span)!.ptr);
+    gpu::GpuSpan vertex_span = gpu::get_allocation_span(device, vertex_allocation);
+    write_cube_vertices((float*)gpu::get_span_mapping(device, vertex_span).ptr);
     gpu::flush_mapped_span(device, vertex_span)!;
-    gpu::GpuAddress vertex_address = gpu::get_span_address(device, vertex_span)!;
+    gpu::GpuAddress vertex_address = gpu::get_span_address(device, vertex_span);
 
     gpu::AllocationDesc instances_desc = {
         .size         = INSTANCE_COUNT * 32,
@@ -193,10 +193,10 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation instances_allocation = gpu::allocate_memory(device, &instances_desc)!;
     defer (void)gpu::free_allocation(device, &instances_allocation);
-    gpu::GpuSpan instances_span = gpu::get_allocation_span(device, instances_allocation)!;
-    seed_instances((float*)gpu::get_span_mapping(device, instances_span)!.ptr);
+    gpu::GpuSpan instances_span = gpu::get_allocation_span(device, instances_allocation);
+    seed_instances((float*)gpu::get_span_mapping(device, instances_span).ptr);
     gpu::flush_mapped_span(device, instances_span)!;
-    gpu::GpuAddress instances_address = gpu::get_span_address(device, instances_span)!;
+    gpu::GpuAddress instances_address = gpu::get_span_address(device, instances_span);
 
     gpu::AllocationDesc args_desc = {
         .size         = ARGS_BYTES,
@@ -207,8 +207,8 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation args_allocation = gpu::allocate_memory(device, &args_desc)!;
     defer (void)gpu::free_allocation(device, &args_allocation);
-    gpu::GpuSpan args_span = gpu::get_allocation_span(device, args_allocation)!;
-    gpu::GpuAddress args_address = gpu::get_span_address(device, args_span)!;
+    gpu::GpuSpan args_span = gpu::get_allocation_span(device, args_allocation);
+    gpu::GpuAddress args_address = gpu::get_span_address(device, args_span);
 
     gpu::AllocationDesc stats_desc = {
         .size         = 4,
@@ -219,9 +219,9 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation stats_allocation = gpu::allocate_memory(device, &stats_desc)!;
     defer (void)gpu::free_allocation(device, &stats_allocation);
-    gpu::GpuSpan stats_span = gpu::get_allocation_span(device, stats_allocation)!;
-    uint* visible_count = (uint*)gpu::get_span_mapping(device, stats_span)!.ptr;
-    gpu::GpuAddress stats_address = gpu::get_span_address(device, stats_span)!;
+    gpu::GpuSpan stats_span = gpu::get_allocation_span(device, stats_allocation);
+    uint* visible_count = (uint*)gpu::get_span_mapping(device, stats_span).ptr;
+    gpu::GpuAddress stats_address = gpu::get_span_address(device, stats_span);
 
     gpu::ComputePipelineDesc cull_pd = {
         .shader = {
@@ -333,7 +333,7 @@ fn void? run(sample_args::Options options) {
             sample_frame_upload::begin_frame_upload(&upload_ring)!;
         defer catch {
             if (upload_batch.ring != null) {
-                (void)sample_frame_upload::cancel_frame_upload(&upload_batch);
+                sample_frame_upload::cancel_frame_upload(&upload_batch);
             }
         };
 
@@ -349,26 +349,24 @@ fn void? run(sample_args::Options options) {
             size:      CullRoot::size,
             alignment: 16,
         )!;
-        CullRoot* cull_root = (CullRoot*)gpu::get_span_mapping(device, cull_span)!.ptr;
+        CullRoot* cull_root = (CullRoot*)gpu::get_span_mapping(device, cull_span).ptr;
         extract_planes(&cull_root.planes[0], view_proj);
         cull_root.instances_gpu = instances_address;
         cull_root.args_gpu      = args_address;
         cull_root.stats_gpu     = stats_address;
         cull_root.count         = INSTANCE_COUNT;
-        gpu::GpuAddress cull_root_address = gpu::get_span_address(device, cull_span)!;
+        gpu::GpuAddress cull_root_address = gpu::get_span_address(device, cull_span);
 
         gpu::GpuSpan draw_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload_batch,
             size:      SceneDrawRoot::size,
             alignment: 16,
         )!;
-        SceneDrawRoot* draw_root = (SceneDrawRoot*)gpu::get_span_mapping(device, draw_span)!.ptr;
-        for (uint c = 0; c < 4; c++) {
-            draw_root.view_proj[c] = { view_proj[c * 4], view_proj[c * 4 + 1], view_proj[c * 4 + 2], view_proj[c * 4 + 3] };
-        }
+        SceneDrawRoot* draw_root = (SceneDrawRoot*)gpu::get_span_mapping(device, draw_span).ptr;
+        for (uint i = 0; i < 16; i++) draw_root.view_proj.m[i] = view_proj[i];
         draw_root.instances_gpu = instances_address;
         draw_root.vertex_gpu    = vertex_address;
-        gpu::GpuAddress draw_root_address = gpu::get_span_address(device, draw_span)!;
+        gpu::GpuAddress draw_root_address = gpu::get_span_address(device, draw_span);
         sample_frame_upload::flush_frame_upload(&upload_batch)!;
 
         gpu::CommandList cmd = gpu::begin_commands(&context.command_allocator)!;
@@ -438,7 +436,7 @@ fn void? run(sample_args::Options options) {
                 .stages = { .color_output },
                 .access = { .read, .write },
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_attach)!;
 
         gpu::ColorTargetDesc[1] colors = {{
@@ -455,7 +453,7 @@ fn void? run(sample_args::Options options) {
         };
         gpu::RenderPassDesc pass = { .colors = colors[..], .depth = &depth_target, .width = width, .height = height };
         gpu::GraphicsState graphics =
-            gpu::render_geometry_state(pass.width, pass.height)!;
+            gpu::render_geometry_state(pass.width, pass.height);
         graphics.depth = {
             .test_enable  = true,
             .write_enable = true,
@@ -484,7 +482,7 @@ fn void? run(sample_args::Options options) {
             after:   {
                 .layout = gpu::TextureLayout.PRESENT,
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_present)!;
         gpu::ExecutableCommandList[1] lists = { gpu::end_commands(&cmd)! };
         defer (void)gpu::discard_executable_commands(&lists[0]);
@@ -494,7 +492,7 @@ fn void? run(sample_args::Options options) {
             .readiness_before = { .color_output },
         };
         last_graphics = gpu::submit(context.queue, &submit)!;
-        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics)!;
+        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics);
 
         if (sample_stats) {
             if (last_graphics.is_valid()) gpu::wait_completion(last_graphics, ulong::max)!;

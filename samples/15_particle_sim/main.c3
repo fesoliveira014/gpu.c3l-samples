@@ -77,7 +77,7 @@ fn void? run(sample_args::Options options) {
     gpu::Device* device = &context.device;
     gpu::SwapchainHandle swapchain = context.swapchain;
     gpu::SwapchainInfo* swapchain_info = &context.swapchain_info;
-    gpu::Queue compute_queue = gpu::get_queue(device, gpu::QueueKind.COMPUTE)!;
+    gpu::Queue compute_queue = gpu::get_queue(device, gpu::QueueKind.COMPUTE);
     gpu::CommandAllocator compute_allocator =
         gpu::create_command_allocator(device, compute_queue)!;
     defer (void)gpu::destroy_command_allocator(&compute_allocator);
@@ -96,8 +96,8 @@ fn void? run(sample_args::Options options) {
     defer (void)gpu::free_allocation(device, &allocation_a);
     gpu::GpuAllocation allocation_b = create_particle_allocation(device, "particles_b")!;
     defer (void)gpu::free_allocation(device, &allocation_b);
-    gpu::GpuSpan span_a = gpu::get_allocation_span(device, allocation_a)!;
-    gpu::GpuSpan span_b = gpu::get_allocation_span(device, allocation_b)!;
+    gpu::GpuSpan span_a = gpu::get_allocation_span(device, allocation_a);
+    gpu::GpuSpan span_b = gpu::get_allocation_span(device, allocation_b);
     {
         gpu::QueueRoles seed_access = { .compute };
         gpu::AllocationDesc seed_desc = {
@@ -109,8 +109,8 @@ fn void? run(sample_args::Options options) {
         };
         gpu::GpuAllocation seed_upload = gpu::allocate_memory(device, &seed_desc)!;
         defer (void)gpu::free_allocation(device, &seed_upload);
-        gpu::GpuSpan seed_span = gpu::get_allocation_span(device, seed_upload)!;
-        seed_particles((float*)gpu::get_span_mapping(device, seed_span)!.ptr);
+        gpu::GpuSpan seed_span = gpu::get_allocation_span(device, seed_upload);
+        seed_particles((float*)gpu::get_span_mapping(device, seed_span).ptr);
         gpu::flush_mapped_span(device, seed_span)!;
 
         gpu::CommandList upload_cmd = gpu::begin_commands(&compute_allocator)!;
@@ -136,8 +136,8 @@ fn void? run(sample_args::Options options) {
         gpu::CompletionPoint upload_completion = gpu::submit(compute_queue, &upload_submit)!;
         gpu::wait_completion(upload_completion, ulong::max)!;
     }
-    gpu::GpuAddress span_a_address = gpu::get_span_address(device, span_a)!;
-    gpu::GpuAddress span_b_address = gpu::get_span_address(device, span_b)!;
+    gpu::GpuAddress span_a_address = gpu::get_span_address(device, span_a);
+    gpu::GpuAddress span_b_address = gpu::get_span_address(device, span_b);
 
     gpu::ComputePipelineDesc sim_pd = {
         .shader = {
@@ -233,7 +233,7 @@ fn void? run(sample_args::Options options) {
                 if (batch_completion.is_valid()) {
                     (void)gpu::wait_completion(batch_completion, ulong::max);
                 }
-                (void)sample_frame_upload::cancel_frame_upload(&upload_batch);
+                sample_frame_upload::cancel_frame_upload(&upload_batch);
             }
         };
 
@@ -246,20 +246,20 @@ fn void? run(sample_args::Options options) {
             size:      SimRoot::size,
             alignment: 16,
         )!;
-        SimRoot* sim_root = (SimRoot*)gpu::get_span_mapping(device, sim_span)!.ptr;
+        SimRoot* sim_root = (SimRoot*)gpu::get_span_mapping(device, sim_span).ptr;
         sim_root.read_gpu  = read_address;
         sim_root.write_gpu = write_address;
         sim_root.count     = PARTICLE_COUNT;
         sim_root.dt        = FRAME_DT;
         sim_root.time      = (float)frame * FRAME_DT;
-        gpu::GpuAddress sim_root_address = gpu::get_span_address(device, sim_span)!;
+        gpu::GpuAddress sim_root_address = gpu::get_span_address(device, sim_span);
 
         gpu::GpuSpan draw_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload_batch,
             size:      ParticleDrawRoot::size,
             alignment: 16,
         )!;
-        ParticleDrawRoot* draw_root = (ParticleDrawRoot*)gpu::get_span_mapping(device, draw_span)!.ptr;
+        ParticleDrawRoot* draw_root = (ParticleDrawRoot*)gpu::get_span_mapping(device, draw_span).ptr;
         sample_camera::Mat4 view_proj = sample_camera::mul(
             sample_camera::perspective(
                 fov_y_radians: 1.0f,
@@ -275,7 +275,7 @@ fn void? run(sample_args::Options options) {
         draw_root.particles_gpu = write_address;
         draw_root.aspect        = (float)swapchain_info.width / (float)swapchain_info.height;
         draw_root.quad_size     = 0.0045f;
-        gpu::GpuAddress draw_root_address = gpu::get_span_address(device, draw_span)!;
+        gpu::GpuAddress draw_root_address = gpu::get_span_address(device, draw_span);
         sample_frame_upload::flush_frame_upload(&upload_batch)!;
 
         gpu::CommandList sim_cmd = gpu::begin_commands(&compute_allocator)!;
@@ -303,7 +303,7 @@ fn void? run(sample_args::Options options) {
                 .stages = { .color_output },
                 .access = { .read, .write },
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_attach)!;
 
         gpu::ColorTargetDesc[1] colors = {{
@@ -318,7 +318,7 @@ fn void? run(sample_args::Options options) {
             .height = swapchain_info.height,
         };
         gpu::GraphicsState graphics =
-            gpu::render_geometry_state(pass.width, pass.height)!;
+            gpu::render_geometry_state(pass.width, pass.height);
         graphics.color.targets = color_targets[..];
         gpu::cmd_begin_render_pass(&cmd, &pass)!;
         gpu::cmd_bind_pipeline(&cmd, draw_pipe)!;
@@ -358,7 +358,7 @@ fn void? run(sample_args::Options options) {
         };
         last_graphics = gpu::submit(context.queue, &draw_submit)!;
         batch_completion = last_graphics;
-        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics)!;
+        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics);
 
         if (options.capture_frame(frame)) {
             sample_capture::capture_texture_png(

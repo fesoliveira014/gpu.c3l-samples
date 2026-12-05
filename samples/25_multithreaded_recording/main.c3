@@ -7,6 +7,8 @@ import std::thread;
 import std::time;
 import std::core::mem;
 
+faultdef WORKER_FAILED;
+
 const char[*] QUAD_VERT_SPIRV = $embed("shaders/quad.vert.spv");
 const char[*] QUAD_FRAG_SPIRV = $embed("shaders/quad.frag.spv");
 
@@ -51,7 +53,7 @@ fn void? record_chunk(
     }};
     gpu::RenderPassDesc pass = { .colors = colors[..], .width = TARGET_SIZE, .height = TARGET_SIZE };
     gpu::GraphicsState graphics =
-        gpu::render_geometry_state(pass.width, pass.height)!;
+        gpu::render_geometry_state(pass.width, pass.height);
     gpu::ColorTargetState[1] color_targets = {
         gpu::color_blend_disabled(),
     };
@@ -136,7 +138,7 @@ fn void? read_color_target(
     };
     gpu::GpuAllocation readback_allocation = gpu::allocate_memory(device, &readback_desc)!;
     defer (void)gpu::free_allocation(device, &readback_allocation);
-    gpu::GpuSpan readback_span = gpu::get_allocation_span(device, readback_allocation)!;
+    gpu::GpuSpan readback_span = gpu::get_allocation_span(device, readback_allocation);
 
     gpu::CommandList commands = gpu::begin_commands(allocator)!;
     defer (void)gpu::discard_commands(&commands);
@@ -183,7 +185,7 @@ fn void? read_color_target(
     defer (void)gpu::wait_completion(completion, ulong::max);
     gpu::wait_completion(completion, ulong::max)!;
     gpu::invalidate_mapped_span(device, readback_span)!;
-    char[] mapping = gpu::get_span_mapping(device, readback_span)!;
+    char[] mapping = gpu::get_span_mapping(device, readback_span);
     mem::copy(out.ptr, mapping.ptr, out.len);
 }
 
@@ -321,7 +323,7 @@ fn NanoDuration? run_once(
         for (uint w = 0; w < workers; w++) {
             failed = failed || worker_args[w].failed;
         }
-        if (failed) return gpu::INVALID_ARGUMENT~;
+        if (failed) return WORKER_FAILED~;
         // Chunk order in the submit does not affect pixels (disjoint bands),
         // but keep it deterministic anyway: chunk index = w + i*workers.
         for (uint w = 0; w < workers; w++) {
@@ -406,8 +408,8 @@ fn RunResult? run_on_device(bool validation) {
     };
     gpu::GpuAllocation roots_allocation = gpu::allocate_memory(device, &roots_desc)!;
     defer (void)gpu::free_allocation(device, &roots_allocation);
-    gpu::GpuSpan roots_span = gpu::get_allocation_span(device, roots_allocation)!;
-    QuadRoot* roots = (QuadRoot*)gpu::get_span_mapping(device, roots_span)!.ptr;
+    gpu::GpuSpan roots_span = gpu::get_allocation_span(device, roots_allocation);
+    QuadRoot* roots = (QuadRoot*)gpu::get_span_mapping(device, roots_span).ptr;
     for (uint chunk = 0; chunk < CHUNKS; chunk++) {
         for (uint draw = 0; draw < DRAWS_PER_CHUNK; draw++) {
             QuadRoot* root = &roots[(usz)chunk * DRAWS_PER_CHUNK + draw];
@@ -416,7 +418,7 @@ fn RunResult? run_on_device(bool validation) {
         }
     }
     gpu::flush_mapped_span(device, roots_span)!;
-    gpu::GpuAddress roots_address = gpu::get_span_address(device, roots_span)!;
+    gpu::GpuAddress roots_address = gpu::get_span_address(device, roots_span);
 
     char[] serial_image = mem::new_array(char, READBACK_BYTES);
     defer mem::free(serial_image.ptr);
@@ -447,7 +449,7 @@ fn RunResult? run_on_device(bool validation) {
 
     if (!mem::equals(serial_image, threaded_image)) {
         io::printn("multithreaded_recording: image mismatch between serial and threaded runs");
-        return gpu::INVALID_ARGUMENT~;
+        return WORKER_FAILED~;
     }
     return { .serial = serial_time, .threaded = threaded_time };
 }

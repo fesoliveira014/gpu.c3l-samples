@@ -33,10 +33,10 @@ fn void? dispatch_compute(
     };
     gpu::GpuAllocation root_allocation = gpu::allocate_memory(device, &root_desc)!;
     defer gpu::free_allocation(device, &root_allocation)!!;
-    gpu::GpuSpan root_span = gpu::get_allocation_span(device, root_allocation)!;
-    ComputeRoot* root = (ComputeRoot*)gpu::get_span_mapping(device, root_span)!.ptr;
-    root.input_gpu  = gpu::get_span_address(device, input)!;
-    root.output_gpu = gpu::get_span_address(device, output)!;
+    gpu::GpuSpan root_span = gpu::get_allocation_span(device, root_allocation);
+    ComputeRoot* root = (ComputeRoot*)gpu::get_span_mapping(device, root_span).ptr;
+    root.input_gpu  = gpu::get_span_address(device, input);
+    root.output_gpu = gpu::get_span_address(device, output);
     root.count      = COUNT;
     gpu::flush_mapped_span(device, root_span)!;
 
@@ -45,7 +45,7 @@ fn void? dispatch_compute(
     gpu::cmd_bind_pipeline(&cmd, pipeline)!;
     gpu::cmd_dispatch(
         commands: &cmd,
-        root:     gpu::get_span_address(device, root_span)!,
+        root:     gpu::get_span_address(device, root_span),
         groups:   { (COUNT + ROOT_POINTER_WORKGROUP - 1) / ROOT_POINTER_WORKGROUP, 1, 1 },
     )!;
     gpu::Barrier bar = {
@@ -61,7 +61,7 @@ fn void? dispatch_compute(
     gpu::wait_completion(completion, ulong::max)!;
     gpu::invalidate_mapped_span(device, output)!;
 
-    float* out_data = (float*)gpu::get_span_mapping(device, output)!.ptr;
+    float* out_data = (float*)gpu::get_span_mapping(device, output).ptr;
     for (uint i = 0; i < COUNT; i++) {
         if (out_data[i] != (float)i * 2.0) return gpu::INVALID_RESOURCE_STATE~;
     }
@@ -86,7 +86,7 @@ fn void? run() {
     };
     gpu::GpuAllocation input = gpu::allocate_memory(device, &input_desc)!;
     defer gpu::free_allocation(device, &input)!!;
-    gpu::GpuSpan input_span = gpu::get_allocation_span(device, input)!;
+    gpu::GpuSpan input_span = gpu::get_allocation_span(device, input);
 
     gpu::AllocationDesc output_desc = {
         .size         = COUNT * float::size,
@@ -97,9 +97,9 @@ fn void? run() {
     };
     gpu::GpuAllocation output = gpu::allocate_memory(device, &output_desc)!;
     defer gpu::free_allocation(device, &output)!!;
-    gpu::GpuSpan output_span = gpu::get_allocation_span(device, output)!;
+    gpu::GpuSpan output_span = gpu::get_allocation_span(device, output);
 
-    float* in_data = (float*)gpu::get_span_mapping(device, input_span)!.ptr;
+    float* in_data = (float*)gpu::get_span_mapping(device, input_span).ptr;
     for (uint i = 0; i < COUNT; i++) in_data[i] = (float)i;
     gpu::flush_mapped_span(device, input_span)!;
 

@@ -1,12 +1,13 @@
 # gpu.c3l samples
 
 Standalone consumers of [`gpu.c3l`](https://github.com/fesoliveira014/gpu.c3l),
-vendored at [v0.7.7](https://github.com/fesoliveira014/gpu.c3l/releases/tag/v0.7.7)
+vendored at [v0.8.0](https://github.com/fesoliveira014/gpu.c3l/releases/tag/v0.8.0)
 as a pinned submodule. Samples live under `samples/`, numbered in order of
 complexity from `01_minimal_triangle` to `26_cornell_box`; later samples assume
-the concepts of earlier ones. Each sample owns its shaders and ABI schemas;
+the concepts of earlier ones. Each sample owns its GLSL shaders and its shader
+types: a C3 file and a GLSL file, written by hand, that declare the same types.
 `scripts/build_shaders.py` runs the library's `gpu_shaders` tool over every
-sample. Code shared between samples lives in `shared/`.
+sample to compile the shaders. Code shared between samples lives in `shared/`.
 
 ## Setup
 
@@ -18,7 +19,7 @@ python3 lib/gpu.c3l/scripts/fetch_vma_libs.py
 
 Requirements:
 
-- `c3c` 0.8.5_1 (the patched 0.8.5 release)
+- `c3c` 0.8.6
 - `glslc` from the Vulkan SDK or shaderc
 - A Vulkan 1.3 loader and driver; lavapipe works for headless samples
 - SDL3 and a window system for windowed samples

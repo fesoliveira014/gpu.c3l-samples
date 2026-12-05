@@ -8,6 +8,8 @@ import std::io;
 import std::io::file;
 import std::core::mem;
 
+faultdef RENDER_CHECK_FAILED;
+
 const char[*] OFFSCREEN_VERT_SPIRV = $embed("shaders/offscreen.vert.spv");
 const char[*] OFFSCREEN_FRAG_SPIRV = $embed("shaders/offscreen.frag.spv");
 
@@ -71,7 +73,7 @@ fn void? read_color_target(
     };
     gpu::GpuAllocation readback_allocation = gpu::allocate_memory(device, &readback_desc)!;
     defer (void)gpu::free_allocation(device, &readback_allocation);
-    gpu::GpuSpan readback_span = gpu::get_allocation_span(device, readback_allocation)!;
+    gpu::GpuSpan readback_span = gpu::get_allocation_span(device, readback_allocation);
 
     gpu::CommandList commands = gpu::begin_commands(allocator)!;
     defer (void)gpu::discard_commands(&commands);
@@ -118,7 +120,7 @@ fn void? read_color_target(
     defer (void)gpu::wait_completion(completion, ulong::max);
     gpu::wait_completion(completion, ulong::max)!;
     gpu::invalidate_mapped_span(device, readback_span)!;
-    char[] mapping = gpu::get_span_mapping(device, readback_span)!;
+    char[] mapping = gpu::get_span_mapping(device, readback_span);
     mem::copy(out.ptr, mapping.ptr, out.len);
 }
 
@@ -188,8 +190,8 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation staging = gpu::allocate_memory(device, &staging_desc)!;
     defer (void)gpu::free_allocation(device, &staging);
-    gpu::GpuSpan staging_span = gpu::get_allocation_span(device, staging)!;
-    char* texels = (char*)gpu::get_span_mapping(device, staging_span)!.ptr;
+    gpu::GpuSpan staging_span = gpu::get_allocation_span(device, staging);
+    char* texels = (char*)gpu::get_span_mapping(device, staging_span).ptr;
     for (uint y = 0; y < TEX_SIZE; y++) {
         for (uint x = 0; x < TEX_SIZE; x++) {
             bool checkered = ((x / 4) + (y / 4)) % 2 == 0;
@@ -230,22 +232,22 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation roots_allocation = gpu::allocate_memory(device, &roots_desc)!;
     defer (void)gpu::free_allocation(device, &roots_allocation);
-    gpu::GpuSpan roots_span = gpu::get_allocation_span(device, roots_allocation)!;
+    gpu::GpuSpan roots_span = gpu::get_allocation_span(device, roots_allocation);
 
-    gpu::GpuSpan verts_span = roots_span.checked_subspan(0, 3 * 16)!;
+    gpu::GpuSpan verts_span = roots_span.subspan(0, 3 * 16);
     float[12] vertex_data = {
         -0.8f, -0.8f, 0.0f, 0.0f,
          0.8f, -0.8f, 1.0f, 0.0f,
          0.0f,  0.8f, 0.5f, 1.0f,
     };
-    mem::copy(gpu::get_span_mapping(device, verts_span)!.ptr, &vertex_data, vertex_data.len * float::size);
-    gpu::GpuAddress verts_address = gpu::get_span_address(device, verts_span)!;
+    mem::copy(gpu::get_span_mapping(device, verts_span).ptr, &vertex_data, vertex_data.len * float::size);
+    gpu::GpuAddress verts_address = gpu::get_span_address(device, verts_span);
 
-    gpu::GpuSpan frag_span = roots_span.checked_subspan(3 * 16, FragRoot::size)!;
-    FragRoot* frag_root = (FragRoot*)gpu::get_span_mapping(device, frag_span)!.ptr;
+    gpu::GpuSpan frag_span = roots_span.subspan(3 * 16, FragRoot::size);
+    FragRoot* frag_root = (FragRoot*)gpu::get_span_mapping(device, frag_span).ptr;
     frag_root.texture_index = tex_index;
     frag_root.sampler_index = smp_index;
-    gpu::GpuAddress frag_address = gpu::get_span_address(device, frag_span)!;
+    gpu::GpuAddress frag_address = gpu::get_span_address(device, frag_span);
     gpu::flush_mapped_span(device, roots_span)!;
 
     gpu::CommandList cmd = gpu::begin_commands(&context.command_allocator)!;
@@ -310,7 +312,7 @@ fn void? run(sample_args::Options options) {
         },
     };
     gpu::GraphicsState graphics =
-        gpu::render_geometry_state(pass.width, pass.height)!;
+        gpu::render_geometry_state(pass.width, pass.height);
     graphics.viewport = viewports[0];
     graphics.scissor = scissors[0];
     graphics.color.targets = color_targets[..];
@@ -367,17 +369,17 @@ fn void? run(sample_args::Options options) {
     if (pixel_is_clear(pixels, RT_SIZE / 4, RT_SIZE * 3 / 8)
         || pixel_is_clear(pixels, RT_SIZE * 3 / 4, RT_SIZE * 5 / 8)) {
         io::printn("offscreen_triangle: clipped regions did not render");
-        return gpu::INVALID_ARGUMENT~;
+        return RENDER_CHECK_FAILED~;
     }
     if (!pixel_is_clear(pixels, RT_SIZE / 4, RT_SIZE * 3 / 4)
         || !pixel_is_clear(pixels, RT_SIZE * 3 / 4, RT_SIZE / 4)) {
         io::printn("offscreen_triangle: hardware scissors did not preserve the clear regions");
-        return gpu::INVALID_ARGUMENT~;
+        return RENDER_CHECK_FAILED~;
     }
 
     if (pixel_is_clear(pixels, RT_SIZE / 2, RT_SIZE * 27 / 32)) {
         io::printn("offscreen_triangle: clamped UI scissor did not render");
-        return gpu::INVALID_ARGUMENT~;
+        return RENDER_CHECK_FAILED~;
     }
     if (options.wants_screenshot()) {
         sample_png::write_png_rgba8(

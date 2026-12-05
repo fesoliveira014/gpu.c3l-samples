@@ -13,7 +13,7 @@ It demonstrates:
 - `texture_mip_bytes` and `texture_mip_dimension` sizing a block-compressed
   chain down to 1x1, one `cmd_copy_buffer_to_texture` per mip from one
   staging allocation.
-- A `mat4` root field from the schema generator.
+- A `mat4` root field, `gpu::Mat4f` in C3.
 
 Startup prints the per-format support table and the staged byte totals
 against the RGBA8 equivalent. Use `--frames N` for automatic exit and

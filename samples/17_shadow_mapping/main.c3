@@ -211,10 +211,10 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation vertex_allocation = gpu::allocate_memory(device, &vertex_desc)!;
     defer (void)gpu::free_allocation(device, &vertex_allocation);
-    gpu::GpuSpan vertex_span = gpu::get_allocation_span(device, vertex_allocation)!;
-    write_cube_vertices((float*)gpu::get_span_mapping(device, vertex_span)!.ptr);
+    gpu::GpuSpan vertex_span = gpu::get_allocation_span(device, vertex_allocation);
+    write_cube_vertices((float*)gpu::get_span_mapping(device, vertex_span).ptr);
     gpu::flush_mapped_span(device, vertex_span)!;
-    gpu::GpuAddress vertex_address = gpu::get_span_address(device, vertex_span)!;
+    gpu::GpuAddress vertex_address = gpu::get_span_address(device, vertex_span);
 
     gpu::AllocationDesc instances_desc = {
         .size         = INSTANCE_COUNT * 48,
@@ -225,10 +225,10 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation instances_allocation = gpu::allocate_memory(device, &instances_desc)!;
     defer (void)gpu::free_allocation(device, &instances_allocation);
-    gpu::GpuSpan instances_span = gpu::get_allocation_span(device, instances_allocation)!;
-    write_instances((float*)gpu::get_span_mapping(device, instances_span)!.ptr);
+    gpu::GpuSpan instances_span = gpu::get_allocation_span(device, instances_allocation);
+    write_instances((float*)gpu::get_span_mapping(device, instances_span).ptr);
     gpu::flush_mapped_span(device, instances_span)!;
-    gpu::GpuAddress instances_address = gpu::get_span_address(device, instances_span)!;
+    gpu::GpuAddress instances_address = gpu::get_span_address(device, instances_span);
 
     gpu::GraphicsPipelineDesc shadow_pd = {
         .vertex_shader   = {
@@ -359,7 +359,7 @@ fn void? run(sample_args::Options options) {
             sample_frame_upload::begin_frame_upload(&upload_ring)!;
         defer catch {
             if (upload_batch.ring != null) {
-                (void)sample_frame_upload::cancel_frame_upload(&upload_batch);
+                sample_frame_upload::cancel_frame_upload(&upload_batch);
             }
         };
 
@@ -377,18 +377,18 @@ fn void? run(sample_args::Options options) {
             size:      ShadowPassRoot::size,
             alignment: 16,
         )!;
-        ShadowPassRoot* shadow_root = (ShadowPassRoot*)gpu::get_span_mapping(device, shadow_span)!.ptr;
+        ShadowPassRoot* shadow_root = (ShadowPassRoot*)gpu::get_span_mapping(device, shadow_span).ptr;
         write_matrix(&shadow_root.light_vp_c0, light_vp);
         shadow_root.vertex_gpu    = vertex_address;
         shadow_root.instances_gpu = instances_address;
-        gpu::GpuAddress shadow_root_address = gpu::get_span_address(device, shadow_span)!;
+        gpu::GpuAddress shadow_root_address = gpu::get_span_address(device, shadow_span);
 
         gpu::GpuSpan scene_span = sample_frame_upload::alloc_frame_upload(
             batch:     &upload_batch,
             size:      ScenePassRoot::size,
             alignment: 16,
         )!;
-        ScenePassRoot* scene_root = (ScenePassRoot*)gpu::get_span_mapping(device, scene_span)!.ptr;
+        ScenePassRoot* scene_root = (ScenePassRoot*)gpu::get_span_mapping(device, scene_span).ptr;
         write_matrix(&scene_root.view_proj_c0, view_proj);
         write_matrix(&scene_root.light_vp_c0, light_vp);
         scene_root.light_dir      = { light_dir_v[0], light_dir_v[1], light_dir_v[2], 0.0f };
@@ -396,7 +396,7 @@ fn void? run(sample_args::Options options) {
         scene_root.instances_gpu  = instances_address;
         scene_root.shadow_map     = shadow_index;
         scene_root.shadow_sampler = shadow_sampler;
-        gpu::GpuAddress scene_root_address = gpu::get_span_address(device, scene_span)!;
+        gpu::GpuAddress scene_root_address = gpu::get_span_address(device, scene_span);
         sample_frame_upload::flush_frame_upload(&upload_batch)!;
 
         gpu::CommandList cmd = gpu::begin_commands(&context.command_allocator)!;
@@ -440,7 +440,7 @@ fn void? run(sample_args::Options options) {
             .compare      = gpu::CompareOp.LESS,
         };
         gpu::GraphicsState shadow_graphics =
-            gpu::render_geometry_state(shadow_pass.width, shadow_pass.height)!;
+            gpu::render_geometry_state(shadow_pass.width, shadow_pass.height);
         shadow_graphics.raster = shadow_raster;
         shadow_graphics.depth = depth_state;
         gpu::cmd_begin_render_pass(&cmd, &shadow_pass)!;
@@ -488,7 +488,7 @@ fn void? run(sample_args::Options options) {
                 .stages = { .color_output },
                 .access = { .read, .write },
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_attach)!;
 
         gpu::ColorTargetDesc[1] colors = {{
@@ -505,7 +505,7 @@ fn void? run(sample_args::Options options) {
         };
         gpu::RenderPassDesc scene_pass = { .colors = colors[..], .depth = &scene_depth_target, .width = width, .height = height };
         gpu::GraphicsState scene_graphics =
-            gpu::render_geometry_state(scene_pass.width, scene_pass.height)!;
+            gpu::render_geometry_state(scene_pass.width, scene_pass.height);
         scene_graphics.depth = depth_state;
         scene_graphics.color.targets = color_targets[..];
         gpu::cmd_bind_pipeline(&cmd, scene_pipe)!;
@@ -530,7 +530,7 @@ fn void? run(sample_args::Options options) {
             after:   {
                 .layout = gpu::TextureLayout.PRESENT,
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_present)!;
         gpu::ExecutableCommandList[1] lists = { gpu::end_commands(&cmd)! };
         defer (void)gpu::discard_executable_commands(&lists[0]);
@@ -540,7 +540,7 @@ fn void? run(sample_args::Options options) {
             .readiness_before = { .color_output },
         };
         last_graphics = gpu::submit(context.queue, &submit)!;
-        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics)!;
+        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics);
 
         if (options.capture_frame(frame)) {
             sample_capture::capture_texture_png(

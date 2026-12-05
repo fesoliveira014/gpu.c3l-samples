@@ -162,10 +162,10 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation vertices = gpu::allocate_memory(device, &vertex_desc)!;
     defer (void)gpu::free_allocation(device, &vertices);
-    gpu::GpuSpan vertex_span = gpu::get_allocation_span(device, vertices)!;
-    write_cube_vertices((float*)gpu::get_span_mapping(device, vertex_span)!.ptr);
+    gpu::GpuSpan vertex_span = gpu::get_allocation_span(device, vertices);
+    write_cube_vertices((float*)gpu::get_span_mapping(device, vertex_span).ptr);
     gpu::flush_mapped_span(device, vertex_span)!;
-    gpu::GpuAddress vertex_address = gpu::get_span_address(device, vertex_span)!;
+    gpu::GpuAddress vertex_address = gpu::get_span_address(device, vertex_span);
 
     gpu::TextureDesc tex_desc = {
         .width     = TEX_SIZE,
@@ -197,8 +197,8 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GpuAllocation staging = gpu::allocate_memory(device, &staging_desc)!;
     defer (void)gpu::free_allocation(device, &staging);
-    gpu::GpuSpan staging_span = gpu::get_allocation_span(device, staging)!;
-    char* texels = (char*)gpu::get_span_mapping(device, staging_span)!.ptr;
+    gpu::GpuSpan staging_span = gpu::get_allocation_span(device, staging);
+    char* texels = (char*)gpu::get_span_mapping(device, staging_span).ptr;
     for (uint y = 0; y < TEX_SIZE; y++) {
         for (uint x = 0; x < TEX_SIZE; x++) {
             bool checkered = ((x / 4) + (y / 4)) % 2 == 0;
@@ -308,7 +308,7 @@ fn void? run(sample_args::Options options) {
             sample_frame_upload::begin_frame_upload(&upload_ring)!;
         defer catch {
             if (upload_batch.ring != null) {
-                (void)sample_frame_upload::cancel_frame_upload(&upload_batch);
+                sample_frame_upload::cancel_frame_upload(&upload_batch);
             }
         };
 
@@ -363,7 +363,7 @@ fn void? run(sample_args::Options options) {
                 .stages = { .color_output },
                 .access = { .read, .write },
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_attach)!;
 
         float time = (float)frame / 60.0f;
@@ -382,14 +382,14 @@ fn void? run(sample_args::Options options) {
             size:      SceneRoot::size,
             alignment: 16,
         )!;
-        SceneRoot* root = (SceneRoot*)gpu::get_span_mapping(device, root_span)!.ptr;
+        SceneRoot* root = (SceneRoot*)gpu::get_span_mapping(device, root_span).ptr;
         write_matrix(&root.view_proj_c0, view_proj);
         write_matrix(&root.model_c0, spin_model(time));
         root.vertex_gpu     = vertex_address;
         root.albedo_texture = tex_index;
         root.albedo_sampler = smp_index;
         root.time           = time;
-        gpu::GpuAddress root_address = gpu::get_span_address(device, root_span)!;
+        gpu::GpuAddress root_address = gpu::get_span_address(device, root_span);
 
         gpu::ColorTargetDesc[1] colors = {{
             .view     = color_view,
@@ -410,7 +410,7 @@ fn void? run(sample_args::Options options) {
             .height = swapchain_info.height,
         };
         gpu::GraphicsState graphics =
-            gpu::render_geometry_state(pass.width, pass.height)!;
+            gpu::render_geometry_state(pass.width, pass.height);
         graphics.depth = {
             .test_enable  = true,
             .write_enable = true,
@@ -451,7 +451,7 @@ fn void? run(sample_args::Options options) {
             .readiness_before = { .color_output },
         };
         last_graphics = gpu::submit(context.queue, &submit)!;
-        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics)!;
+        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics);
 
         if (options.capture_frame(frame)) {
             sample_capture::capture_texture_png(

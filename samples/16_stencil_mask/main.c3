@@ -140,7 +140,7 @@ fn usz? count_masked_texels(
 ) {
     gpu::Device* device = &allocator.device;
     gpu::wait_completion(producer)!;
-    usz stencil_bytes = gpu::texture_mip_aspect_bytes(&target.desc, 0, gpu::TextureAspect.STENCIL)!;
+    usz stencil_bytes = gpu::texture_mip_aspect_bytes(&target.desc, 0, gpu::TextureAspect.STENCIL);
     gpu::AllocationDesc readback_desc = {
         .size         = stencil_bytes,
         .alignment    = 16,
@@ -150,7 +150,7 @@ fn usz? count_masked_texels(
     };
     gpu::GpuAllocation readback = gpu::allocate_memory(device, &readback_desc)!;
     defer (void)gpu::free_allocation(device, &readback);
-    gpu::GpuSpan readback_span = gpu::get_allocation_span(device, readback)!;
+    gpu::GpuSpan readback_span = gpu::get_allocation_span(device, readback);
 
     gpu::TextureState sampled = gpu::sampled_at({ .fragment_shader });
     gpu::TextureState transfer = {
@@ -160,7 +160,7 @@ fn usz? count_masked_texels(
     };
     gpu::CommandList cmd = gpu::begin_commands(allocator)!;
     defer (void)gpu::discard_commands(&cmd);
-    gpu::TextureBarrier to_src = gpu::texture_transition(target.texture, sampled, transfer)!;
+    gpu::TextureBarrier to_src = gpu::texture_transition(target.texture, sampled, transfer);
     gpu::cmd_texture_barrier(&cmd, &to_src)!;
     gpu::TextureBufferCopyDesc copy = {
         .texture = target.texture,
@@ -170,7 +170,7 @@ fn usz? count_masked_texels(
     gpu::cmd_copy_texture_to_buffer(&cmd, &copy)!;
     gpu::Barrier host_read = { .before = { .transfer }, .after = { .host } };
     gpu::cmd_barrier(&cmd, &host_read)!;
-    gpu::TextureBarrier restore = gpu::texture_transition(target.texture, transfer, sampled)!;
+    gpu::TextureBarrier restore = gpu::texture_transition(target.texture, transfer, sampled);
     gpu::cmd_texture_barrier(&cmd, &restore)!;
     gpu::ExecutableCommandList[1] lists = { gpu::end_commands(&cmd)! };
     defer (void)gpu::discard_executable_commands(&lists[0]);
@@ -178,7 +178,7 @@ fn usz? count_masked_texels(
     gpu::wait_completion(gpu::submit(allocator.queue, &submit)!)!;
     gpu::invalidate_mapped_span(device, readback_span)!;
 
-    char[] stencil = gpu::get_span_mapping(device, readback_span)!;
+    char[] stencil = gpu::get_span_mapping(device, readback_span);
     usz masked = 0;
     foreach (value : stencil) if (value == (char)MASK_ID) masked++;
     return masked;
@@ -211,7 +211,7 @@ fn void? run(sample_args::Options options) {
     gpu::Device* device = &context.device;
     gpu::SwapchainHandle swapchain = context.swapchain;
     gpu::SwapchainInfo* swapchain_info = &context.swapchain_info;
-    gpu::Format depth_stencil_format = gpu::get_device_caps(device)!.depth_stencil_format;
+    gpu::Format depth_stencil_format = gpu::get_device_caps(device).depth_stencil_format;
     if (depth_stencil_format == gpu::Format.UNDEFINED) return gpu::UNSUPPORTED_FEATURE~;
     io::printfn("stencil_mask: depth-stencil format %s", depth_stencil_format);
 
@@ -302,7 +302,7 @@ fn void? run(sample_args::Options options) {
             sample_frame_upload::begin_frame_upload(&upload_ring)!;
         defer catch {
             if (upload_batch.ring != null) {
-                (void)sample_frame_upload::cancel_frame_upload(&upload_batch);
+                sample_frame_upload::cancel_frame_upload(&upload_batch);
             }
         };
 
@@ -319,7 +319,7 @@ fn void? run(sample_args::Options options) {
             texture: target.texture,
             before:  target.fresh ? (gpu::TextureState){ .layout = gpu::TextureLayout.UNDEFINED } : stencil_sampled,
             after:   depth_attach,
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &target_to_attach)!;
         target.fresh = false;
 
@@ -331,7 +331,7 @@ fn void? run(sample_args::Options options) {
                 .stages = { .color_output },
                 .access = { .read, .write },
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_attach)!;
 
         gpu::GpuSpan roots_span = sample_frame_upload::alloc_frame_upload(
@@ -339,7 +339,7 @@ fn void? run(sample_args::Options options) {
             size:      2 * MaskRoot::size,
             alignment: 16,
         )!;
-        MaskRoot* roots = (MaskRoot*)gpu::get_span_mapping(device, roots_span)!.ptr;
+        MaskRoot* roots = (MaskRoot*)gpu::get_span_mapping(device, roots_span).ptr;
         MaskRoot shared = {
             .time            = (float)frame / 60.0f,
             .aspect          = (float)swapchain_info.width / (float)swapchain_info.height,
@@ -351,7 +351,7 @@ fn void? run(sample_args::Options options) {
         roots[0].fill_mode = FILL_INSIDE;
         roots[1] = shared;
         roots[1].fill_mode = FILL_OUTSIDE;
-        gpu::GpuAddress roots_address = gpu::get_span_address(device, roots_span)!;
+        gpu::GpuAddress roots_address = gpu::get_span_address(device, roots_span);
         gpu::GpuAddress inside_root  = roots_address;
         gpu::GpuAddress outside_root = roots_address + MaskRoot::size;
 
@@ -373,7 +373,7 @@ fn void? run(sample_args::Options options) {
             .colors = colors[..],
             .depth  = &depth_target,
         };
-        gpu::GraphicsState base = gpu::render_geometry_state(swapchain_info.width, swapchain_info.height)!;
+        gpu::GraphicsState base = gpu::render_geometry_state(swapchain_info.width, swapchain_info.height);
         gpu::GraphicsState write_state = stencil_state(base, write_id);
         write_state.color.targets = no_color[..];
         gpu::GraphicsState inside_state = stencil_state(base, inside);
@@ -414,7 +414,7 @@ fn void? run(sample_args::Options options) {
             texture: target.texture,
             before:  depth_attach,
             after:   stencil_sampled,
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &target_to_sampled)!;
 
         gpu::ColorTargetDesc[1] overlay_colors = {{
@@ -445,7 +445,7 @@ fn void? run(sample_args::Options options) {
                 .access = { .read, .write },
             },
             after:   { .layout = gpu::TextureLayout.PRESENT },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_present)!;
 
         sample_frame_upload::flush_frame_upload(&upload_batch)!;
@@ -457,7 +457,7 @@ fn void? run(sample_args::Options options) {
             .readiness_before = { .color_output },
         };
         last_graphics = gpu::submit(context.queue, &submit)!;
-        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics)!;
+        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics);
 
         bool verify_now = options.wants_screenshot() ? options.capture_frame(frame) : frame == 0;
         if (verify_now) {

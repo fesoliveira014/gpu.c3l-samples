@@ -42,7 +42,7 @@ fn void? run(sample_args::Options options) {
     gpu::SwapchainHandle swapchain = context.swapchain;
     gpu::SwapchainInfo* swapchain_info = &context.swapchain_info;
     io::printfn("hello_triangle_sdl: unified layouts optimal %s",
-        gpu::get_device_caps(device)!.unified_layouts_optimal ? "yes" : "no");
+        gpu::get_device_caps(device).unified_layouts_optimal ? "yes" : "no");
 
     gpu::TextureDesc tex_desc = {
         .width  = TEX_SIZE,
@@ -122,7 +122,7 @@ fn void? run(sample_args::Options options) {
                 texture: checker,
                 before:  { .layout = gpu::TextureLayout.TRANSFER_DESTINATION, .stages = { .transfer }, .access = { .write } },
                 after:   gpu::sampled_at({ .fragment_shader }),
-            )!;
+            );
             gpu::cmd_texture_barrier(&cmd, &to_sampled)!;
             checker_uploaded = true;
         }
@@ -135,7 +135,7 @@ fn void? run(sample_args::Options options) {
             .clear    = { .rgba = { 0.05f + root.pulse, 0.05f, 0.12f, 1.0f } },
         }};
         gpu::RenderPassDesc pass = { .colors = colors[..] };
-        gpu::GraphicsState graphics = gpu::render_geometry_state(swapchain_info.width, swapchain_info.height)!;
+        gpu::GraphicsState graphics = gpu::render_geometry_state(swapchain_info.width, swapchain_info.height);
         gpu::ColorTargetState[1] color_targets = { gpu::color_blend_disabled() };
         graphics.color.targets = color_targets[..];
         gpu::cmd_begin_render_pass(&cmd, &pass)!;
