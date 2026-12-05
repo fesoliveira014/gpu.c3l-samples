@@ -1,0 +1,22 @@
+module cornell_box::common;
+import c3sl;
+
+fn uint hash(uint value) {
+    value ^= value >> 16;
+    value *= 0x7feb352d;
+    value ^= value >> 15;
+    value *= 0x846ca68b;
+    return value ^ (value >> 16);
+}
+
+<* The next random number in [0, 1). *>
+fn float random(uint* state) {
+    *state = hash(*state);
+    return (float)*state * (1.0f / 4294967296.0f);
+}
+
+fn float[<3>] albedo(uint material) {
+    if (material == 1) return { 0.63f, 0.065f, 0.05f };
+    if (material == 2) return { 0.14f, 0.45f, 0.091f };
+    return { 0.725f, 0.71f, 0.68f };
+}

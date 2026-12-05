@@ -1,0 +1,116 @@
+module cornell_box::cornell;
+import c3sl, gpu, gpu::shader, std::math, cornell_box::abi, cornell_box::common;
+
+const float CAMERA_HALF_HEIGHT = 0.357142857f;
+const float PI = 3.14159265f;
+const uint MATERIAL_LIGHT = 3;
+
+fn void ray_generation(
+    ComputePush{CornellRoot} push @Push,
+    uint[<3>] id @LaunchId,
+) @RayGeneration {
+    CornellRoot root = push.root.load();
+    uint[<2>] pixel = { id.x, id.y };
+    uint random_state = root.seed ^ (pixel.x * 1973 + pixel.y * 9277 + root.sample_index * 26699);
+    float[<2>] jitter = { common::random(&random_state), common::random(&random_state) };
+    float[<2>] size = { (float)root.width, (float)root.height };
+    float[<2>] uv = ((float[<2>]){ (float)pixel.x, (float)pixel.y } + jitter) / size;
+    float[<2>] film = uv * 2.0f - 1.0f;
+    film.x *= (float)root.width / (float)root.height;
+    float[<3>] forward = { root.camera_forward.x, root.camera_forward.y, root.camera_forward.z };
+    float[<3>] right = { root.camera_right.x, root.camera_right.y, root.camera_right.z };
+    float[<3>] up = { root.camera_up.x, root.camera_up.y, root.camera_up.z };
+    float[<3>] direction = (forward
+        + film.x * right * CAMERA_HALF_HEIGHT
+        - film.y * up * CAMERA_HALF_HEIGHT).normalize();
+
+    float[<3>] payload = { 0.0f, 0.0f, 0.0f };
+    c3sl::trace_ray(
+        tlas:       shader::acceleration_structure_heap[shader::slot(root.tlas.value)],
+        flags:      RayFlags.OPAQUE,
+        cull_mask:  0xff,
+        origin:     { root.camera_position.x, root.camera_position.y, root.camera_position.z },
+        t_min:      0.1f,
+        direction:  direction,
+        t_max:      5000.0f,
+        payload:    &payload,
+        sbt_offset: 0,
+        sbt_stride: 0,
+        miss_index: 0,
+    );
+
+    int[<2>] coordinate = { (int)pixel.x, (int)pixel.y };
+    float[<4>] previous = shader::load_storage(root.output_texture, coordinate);
+    float sample_count = (float)root.sample_index;
+    float[<3>] accumulated = payload;
+    if (root.sample_index != 0) {
+        accumulated = (previous.xyz * sample_count + payload) / (sample_count + 1.0f);
+    }
+    shader::store_storage(root.output_texture, coordinate, { accumulated.x, accumulated.y, accumulated.z, 1.0f });
+}
+
+fn void closest_hit(
+    ComputePush{CornellRoot} push @Push,
+    float[<3>]* payload @RayPayload,
+    uint[<3>] launch @LaunchId,
+    uint primitive @PrimitiveId,
+    float[<3>] ray_origin @WorldRayOrigin,
+    float[<3>] ray_direction @WorldRayDirection,
+    float hit_t @RayTmax,
+) @ClosestHit {
+    CornellRoot root = push.root.load();
+    uint material = root.materials[primitive];
+    if (material == MATERIAL_LIGHT) {
+        *payload = { root.light_radiance.x, root.light_radiance.y, root.light_radiance.z };
+        return;
+    }
+
+    float[<4>] va = root.vertices[primitive * 3];
+    float[<4>] vb = root.vertices[primitive * 3 + 1];
+    float[<4>] vc = root.vertices[primitive * 3 + 2];
+    float[<3>] a = { va.x, va.y, va.z };
+    float[<3>] b = { vb.x, vb.y, vb.z };
+    float[<3>] c = { vc.x, vc.y, vc.z };
+    float[<3>] normal = (b - a).cross(c - a).normalize();
+    if (normal.dot(ray_direction) > 0.0f) normal = -normal;
+    float[<3>] hit = ray_origin + hit_t * ray_direction;
+
+    uint random_state = root.seed
+        ^ (launch.x * 1973 + launch.y * 9277 + root.sample_index * 26699 + primitive * 31847);
+    float[<2>] light_uv = { common::random(&random_state), common::random(&random_state) };
+    float[<3>] light_t = { light_uv.x, 0.0f, light_uv.y };
+    float[<3>] light_min = { root.light_min.x, root.light_min.y, root.light_min.z };
+    float[<3>] light_max = { root.light_max.x, root.light_max.y, root.light_max.z };
+    float[<3>] light = light_min * (1.0f - light_t) + light_max * light_t;
+    float[<3>] to_light = light - hit;
+    float distance_squared = to_light.dot(to_light);
+    float distance_to_light = math::sqrt(distance_squared);
+    float[<3>] light_direction = to_light / distance_to_light;
+
+    uint shadow_visible = 0;
+    c3sl::trace_ray(
+        tlas:       shader::acceleration_structure_heap[shader::slot(root.tlas.value)],
+        flags:      RayFlags.TERMINATE_ON_FIRST_HIT | RayFlags.OPAQUE | RayFlags.SKIP_CLOSEST_HIT_SHADER,
+        cull_mask:  0xff,
+        origin:     hit + normal * 0.5f,
+        t_min:      0.0f,
+        direction:  light_direction,
+        t_max:      distance_to_light - 1.0f,
+        payload:    &shadow_visible,
+        sbt_offset: 0,
+        sbt_stride: 0,
+        miss_index: 1,
+    );
+
+    float surface_cosine = math::max(normal.dot(light_direction), 0.0f);
+    float light_cosine = math::max(light_direction.y, 0.0f);
+    float[<2>] light_extent = { root.light_max.x - root.light_min.x, root.light_max.z - root.light_min.z };
+    float light_area = light_extent.x * light_extent.y;
+    float[<3>] radiance = { root.light_radiance.x, root.light_radiance.y, root.light_radiance.z };
+    float[<3>] irradiance = radiance * light_area
+        * surface_cosine * light_cosine / math::max(distance_squared, 1.0f);
+    float[<3>] surface = common::albedo(material);
+    float[<3>] ambient = surface * 0.015f;
+    float[<3>] direct = surface * irradiance * (float)shadow_visible / PI;
+    *payload = ambient + direct;
+}

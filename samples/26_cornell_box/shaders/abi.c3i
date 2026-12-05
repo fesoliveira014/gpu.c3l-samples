@@ -1,0 +1,27 @@
+module cornell_box::abi;
+import c3sl, gpu;
+
+<* The ray tracing root. The host writes it, and the ray generation and closest hit shaders read it. *>
+struct CornellRoot {
+    float[<4>]                 camera_position;
+    float[<4>]                 camera_forward;
+    float[<4>]                 camera_right;
+    float[<4>]                 camera_up;
+    float[<4>]                 light_min;
+    float[<4>]                 light_max;
+    float[<4>]                 light_radiance;
+    GpuPtr{float[<4>]}         vertices;
+    GpuPtr{uint}               materials;
+    TextureIndex               output_texture;
+    AccelerationStructureIndex tlas;
+    uint                       width;
+    uint                       height;
+    uint                       sample_index;
+    uint                       seed;
+}
+
+<* The root of the display pass. *>
+struct DisplayRoot {
+    TextureIndex output_texture;
+    SamplerIndex heap_sampler;
+}
