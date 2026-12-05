@@ -9,9 +9,8 @@ import sample_frame_upload;
 import sample_window;
 import std::io;
 import std::math;
-
-const char[*] PBR_VERT_SPIRV = $embed("shaders/pbr.vert.spv");
-const char[*] PBR_FRAG_SPIRV = $embed("shaders/pbr.frag.spv");
+import pbr_materials::abi;
+import pbr_materials::pbr;
 
 const uint GRID = 7;
 const uint SPHERE_SEGMENTS = 32;
@@ -110,10 +109,8 @@ fn void write_texels(char* out, bool checkered) {
     }
 }
 
-fn void write_matrix(gpu::Vec4f* columns, sample_camera::Mat4 m) {
-    for (uint c = 0; c < 4; c++) {
-        columns[c] = { m[c * 4], m[c * 4 + 1], m[c * 4 + 2], m[c * 4 + 3] };
-    }
+fn void write_matrix(gpu::Mat4f* out, sample_camera::Mat4 m) {
+    for (uint i = 0; i < 16; i++) out.m[i] = m[i];
 }
 
 fn gpu::TextureHandle? create_depth_texture(gpu::Device* device, uint width, uint height) {
@@ -267,7 +264,7 @@ fn void? run(sample_args::Options options) {
     gpu::GpuAddress instances_address = gpu::get_span_address(device, instances_span);
 
     gpu::AllocationDesc materials_desc = {
-        .size         = MATERIAL_COUNT * Material::size,
+        .size         = abi::MATERIAL_COUNT * Material::size,
         .alignment    = 16,
         .memory_class = gpu::MemoryClass.CPU_WRITE,
         .access       = { .graphics },
@@ -287,12 +284,16 @@ fn void? run(sample_args::Options options) {
     };
     gpu::GraphicsPipelineDesc pipe_desc = {
         .vertex_shader   = {
-            .spirv       = PBR_VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = pbr::VERTEX_SPIRV[..],
+            .entry_point               = pbr::VERTEX,
+            .needs_scalar_block_layout = pbr::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &pbr::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = PBR_FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = pbr::FRAGMENT_SPIRV[..],
+            .entry_point               = pbr::FRAGMENT,
+            .needs_scalar_block_layout = pbr::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &pbr::FRAGMENT_REFLECTION,
         },
         .color_formats   = color_formats[..],
         .depth_format    = gpu::Format.D32_FLOAT,
@@ -393,12 +394,12 @@ fn void? run(sample_args::Options options) {
             alignment: 16,
         )!;
         PbrRoot* root = (PbrRoot*)gpu::get_span_mapping(device, root_span).ptr;
-        write_matrix(&root.view_proj_c0, view_proj);
+        write_matrix(&root.view_proj, view_proj);
         float[<3>] cam_pos = camera.position();
         root.camera_pos     = { cam_pos[0], cam_pos[1], cam_pos[2], 1.0f };
-        root.vertex_gpu     = vertex_address;
-        root.instances_gpu  = instances_address;
-        root.materials_gpu  = materials_address;
+        root.vertices       = { vertex_address };
+        root.instances      = { instances_address };
+        root.materials      = { materials_address };
         root.albedo_sampler = albedo_sampler;
         gpu::GpuAddress root_address = gpu::get_span_address(device, root_span);
         sample_frame_upload::flush_frame_upload(&upload_batch)!;
