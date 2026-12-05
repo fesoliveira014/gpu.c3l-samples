@@ -12,7 +12,7 @@ It demonstrates:
   device, queue, command allocator, surface, and sRGB swapchain.
 - `unified_layouts`, so no barrier is recorded anywhere.
 - A pipeline whose shaders take no root data: positions and colors come from
-  `gl_VertexIndex`, and the draw passes zero roots.
+  the vertex index, and the draw passes zero roots.
 - One command list per frame: clear, draw, submit against the acquire
   readiness point, wait for completion, present.
 - No shader types, no allocations, no descriptors.
