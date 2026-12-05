@@ -1,0 +1,9 @@
+module volume_texture::abi;
+import c3sl, gpu;
+
+struct VolumeRoot {
+    TextureIndex volume_texture;
+    SamplerIndex volume_sampler;
+    float        time;
+    float        aspect;
+}
