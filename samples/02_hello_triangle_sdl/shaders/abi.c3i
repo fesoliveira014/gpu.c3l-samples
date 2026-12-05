@@ -6,5 +6,7 @@ struct TriangleRoot {
     TextureIndex texture_index;
     SamplerIndex sampler_index;
     float        pulse;
-    uint         _pad0; // The push block must end on an 8-byte boundary.
+    // c3slc 0.1.0 reports the push block size with the tail padding of the C3 struct, and
+    // gpu.c3l requires it to equal the SPIR-V block size, so the payload has no tail padding.
+    uint         _pad0;
 }
