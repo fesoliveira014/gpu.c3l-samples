@@ -1,0 +1,8 @@
+module multithreaded_recording::abi;
+import c3sl;
+
+<* The root of the quad shaders. `rect` is { x0, y0, x1, y1 } in normalized device coordinates. *>
+struct QuadRoot {
+    float[<4>] rect;
+    float[<4>] color;
+}

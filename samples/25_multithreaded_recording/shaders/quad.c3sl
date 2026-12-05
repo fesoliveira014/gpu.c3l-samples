@@ -1,0 +1,28 @@
+module multithreaded_recording::quad;
+import c3sl, gpu, multithreaded_recording::abi;
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<4>] color    @Location(0);
+}
+
+const float[<2>][6] CORNERS = {
+    { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f },
+    { 0.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f },
+};
+
+fn Varyings vertex(GraphicsPush{QuadRoot, QuadRoot} push @Push, uint vertex_index @VertexIndex) @Vertex {
+    QuadRoot root = push.vertex_root.load();
+    float[<2>] corner = CORNERS[vertex_index];
+    float[<2>] low = { root.rect.x, root.rect.y };
+    float[<2>] high = { root.rect.z, root.rect.w };
+    float[<2>] p = low * (1.0f - corner) + high * corner;
+    return {
+        .position = { p.x, p.y, 0.0f, 1.0f },
+        .color    = root.color,
+    };
+}
+
+fn float[<4>] fragment(float[<4>] color @Location(0)) @Fragment {
+    return color;
+}

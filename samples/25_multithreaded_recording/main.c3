@@ -2,15 +2,14 @@ module multithreaded_recording;
 
 import gpu;
 import gpu::util;
+import multithreaded_recording::abi;
+import multithreaded_recording::quad;
 import std::io;
 import std::thread;
 import std::time;
 import std::core::mem;
 
 faultdef WORKER_FAILED;
-
-const char[*] QUAD_VERT_SPIRV = $embed("shaders/quad.vert.spv");
-const char[*] QUAD_FRAG_SPIRV = $embed("shaders/quad.frag.spv");
 
 const uint TARGET_SIZE = 512;
 const uint CHUNKS = 32;
@@ -384,12 +383,16 @@ fn RunResult? run_on_device(bool validation) {
     gpu::Format[1] color_formats = { gpu::Format.RGBA8_UNORM };
     gpu::GraphicsPipelineDesc pipe_desc = {
         .vertex_shader   = {
-            .spirv       = QUAD_VERT_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = quad::VERTEX_SPIRV[..],
+            .entry_point               = quad::VERTEX,
+            .needs_scalar_block_layout = quad::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &quad::VERTEX_REFLECTION,
         },
         .fragment_shader = {
-            .spirv       = QUAD_FRAG_SPIRV[..],
-            .entry_point = "main",
+            .spirv                     = quad::FRAGMENT_SPIRV[..],
+            .entry_point               = quad::FRAGMENT,
+            .needs_scalar_block_layout = quad::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &quad::FRAGMENT_REFLECTION,
         },
         .color_formats   = color_formats[..],
         .debug_name      = "mtrec_quads",
