@@ -10,9 +10,9 @@ import sample_window;
 import std::core::mem;
 import std::io;
 import std::math;
+import compressed_textures::abi;
+import compressed_textures::quad;
 
-const char[*] QUAD_VERT_SPIRV = $embed("shaders/quad.vert.spv");
-const char[*] QUAD_FRAG_SPIRV = $embed("shaders/quad.frag.spv");
 
 const uint TEX_SIZE = 128;
 const uint MIP_LEVELS = 8;
@@ -553,8 +553,18 @@ fn void? run(sample_args::Options options) {
     gpu::Format[1] color_formats = { swapchain_info.format };
     gpu::ColorTargetState[1] color_targets = { gpu::color_blend_disabled() };
     gpu::GraphicsPipelineDesc pipe_desc = {
-        .vertex_shader   = { .spirv = QUAD_VERT_SPIRV[..], .entry_point = "main" },
-        .fragment_shader = { .spirv = QUAD_FRAG_SPIRV[..], .entry_point = "main" },
+        .vertex_shader   = {
+            .spirv                     = quad::VERTEX_SPIRV[..],
+            .entry_point               = quad::VERTEX,
+            .needs_scalar_block_layout = quad::VERTEX_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &quad::VERTEX_REFLECTION,
+        },
+        .fragment_shader = {
+            .spirv                     = quad::FRAGMENT_SPIRV[..],
+            .entry_point               = quad::FRAGMENT,
+            .needs_scalar_block_layout = quad::FRAGMENT_NEEDS_SCALAR_BLOCK_LAYOUT,
+            .reflection                = &quad::FRAGMENT_REFLECTION,
+        },
         .color_formats   = color_formats[..],
         .debug_name      = "compressed_textures",
     };
@@ -647,7 +657,7 @@ fn void? run(sample_args::Options options) {
         )!;
         SceneRoot* root = (SceneRoot*)gpu::get_span_mapping(device, root_span).ptr;
         write_matrix(&root.view_proj, view_proj);
-        root.vertex_gpu = vertex_address;
+        root.vertices   = { vertex_address };
         root.color_tex  = color_view.index;
         root.gray_tex   = gray_view.index;
         root.trilinear  = trilinear;
