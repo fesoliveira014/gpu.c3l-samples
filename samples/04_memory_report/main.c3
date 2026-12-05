@@ -5,7 +5,6 @@ import gpu::util;
 import std::atomic;
 import std::io;
 
-faultdef EXPECTED_REJECTION_MISSING;
 
 const uint DEBUG_MESSAGE_CAP = 32;
 const usz DEBUG_NAME_CAP = 64;
@@ -133,27 +132,19 @@ fn void? print_independent_allocation(
     gpu::GpuAllocation allocation,
     ZString name,
 ) {
-    gpu::AllocationInfo info = gpu::get_allocation_info(device, allocation)!;
-    gpu::GpuSpan span = gpu::get_allocation_span(device, allocation)!;
-    gpu::GpuAddress address = gpu::get_span_address(device, span)!;
+    gpu::AllocationInfo info = gpu::get_allocation_info(device, allocation);
+    gpu::GpuSpan span = gpu::get_allocation_span(device, allocation);
+    gpu::GpuAddress address = gpu::get_span_address(device, span);
     if (!info.addressable || (ulong)address == 0) {
         return gpu::INVALID_RESOURCE_STATE~;
     }
     if (info.mapped) {
-        char[] mapping = gpu::get_span_mapping(device, span)!;
+        char[] mapping = gpu::get_span_mapping(device, span);
         if (mapping.len != info.size) return gpu::INVALID_RESOURCE_STATE~;
         if (info.memory_class == gpu::MemoryClass.CPU_WRITE
             || info.memory_class == gpu::MemoryClass.CPU_WRITE_GPU_LOCAL) {
             mapping[0] = (char)0x2A;
         }
-    } else {
-        char[]? maybe_mapping = gpu::get_span_mapping(device, span);
-        if (try unexpected = maybe_mapping) {
-            (void)unexpected;
-            return EXPECTED_REJECTION_MISSING~;
-        }
-        fault mapping_fault = @catch(maybe_mapping);
-        if (mapping_fault != gpu::INVALID_ARGUMENT) return mapping_fault~;
     }
     io::printfn(
         "  %s: %d bytes, alignment %d, mapped=%s, coherent=%s, device_local=%s, address=%d",
@@ -251,21 +242,6 @@ fn void? run(bool detailed) {
     defer util::destroy_device_context(&context);
     gpu::Device* device = &context.device;
 
-    gpu::AllocationDesc rejected_desc = {
-        .size         = 0,
-        .alignment    = INDEPENDENT_ALLOCATION_ALIGNMENT,
-        .memory_class = gpu::MemoryClass.GPU_PRIVATE,
-        .access       = { .graphics },
-        .debug_name   = "report_rejected_allocation",
-    };
-    gpu::GpuAllocation? maybe_rejected = gpu::allocate_memory(device, &rejected_desc);
-    if (try unexpected = maybe_rejected) {
-        gpu::free_allocation(device, &unexpected)!;
-        return EXPECTED_REJECTION_MISSING~;
-    }
-    fault rejected = @catch(maybe_rejected);
-    if (rejected != gpu::INVALID_ARGUMENT) return rejected~;
-
     gpu::MemoryClass[4] allocation_classes = {
         gpu::MemoryClass.CPU_WRITE,
         gpu::MemoryClass.CPU_WRITE_GPU_LOCAL,
@@ -324,7 +300,7 @@ fn void? run(bool detailed) {
     gpu::TextureHandle depth = gpu::create_texture(device, &depth_desc)!;
     defer (void)gpu::destroy_texture(device, depth);
 
-    gpu::MemoryStats stats = gpu::get_memory_stats(device)!;
+    gpu::MemoryStats stats = gpu::get_memory_stats(device);
     io::printfn("live textures: %d", stats.texture_count);
     io::printfn("live allocations: %d", stats.live_allocation_count);
     for (uint i = 0; i < stats.heap_count; i++) {
@@ -332,7 +308,7 @@ fn void? run(bool detailed) {
             i, stats.heaps[i].usage, stats.heaps[i].budget, stats.heaps[i].block_bytes);
     }
 
-    String report = gpu::build_memory_report(device, detailed)!;
+    String report = gpu::build_memory_report(device, detailed);
     defer free(report);
     io::printfn("--- allocator report (%s) ---", detailed ? "detailed" : "summary");
     io::printn(report);

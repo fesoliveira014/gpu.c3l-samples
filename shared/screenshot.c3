@@ -18,7 +18,10 @@ fn bool Capture.is_valid(&self) => self.readback.is_valid();
 <* Record a readback of `src` into a fresh CPU_READ allocation inside the
    caller's command list, leaving the texture in `from_state`. `access` names
    the recording queue's roles. Finish with finish_capture after the list's
-   completion point. *>
+   completion point.
+ @require width > 0 && height > 0 : "width and height must be greater than 0"
+ @require (usz)width * (usz)height <= usz::max / 4 : "the RGBA8 pixel bytes must fit in usz"
+*>
 fn Capture? record_capture(
     gpu::Device* device,
     gpu::CommandList* commands,
@@ -29,9 +32,7 @@ fn Capture? record_capture(
     gpu::TextureState from_state,
     gpu::QueueRoles access,
 ) {
-    if (width == 0 || height == 0) return gpu::INVALID_ARGUMENT~;
     usz pixel_count = (usz)width * (usz)height;
-    if (pixel_count > usz::max / 4) return gpu::INVALID_ARGUMENT~;
     gpu::AllocationDesc readback_desc = {
         .size         = pixel_count * 4,
         .alignment    = 16,
@@ -41,7 +42,7 @@ fn Capture? record_capture(
     };
     gpu::GpuAllocation readback = gpu::allocate_memory(device, &readback_desc)!;
     defer catch (void)gpu::free_allocation(device, &readback);
-    gpu::GpuSpan span = gpu::get_allocation_span(device, readback)!;
+    gpu::GpuSpan span = gpu::get_allocation_span(device, readback);
 
     gpu::TextureState transfer_source = {
         .layout = gpu::TextureLayout.TRANSFER_SOURCE,
@@ -67,16 +68,17 @@ fn Capture? record_capture(
 }
 
 <* Wait for `completion`, write the captured pixels as RGBA8 PNG, and free the
-   readback. The capture is invalid afterwards. *>
+   readback. The capture is invalid afterwards.
+ @require capture != null && capture.is_valid() : "capture must hold a readback"
+*>
 fn void? finish_capture(Capture* capture, gpu::CompletionPoint completion, String path) {
-    if (capture == null || !capture.is_valid()) return gpu::INVALID_ARGUMENT~;
     defer {
         (void)gpu::free_allocation(capture.device, &capture.readback);
         capture.readback = {};
     }
     gpu::wait_completion(completion)!;
     gpu::invalidate_mapped_span(capture.device, capture.span)!;
-    char[] mapping = gpu::get_span_mapping(capture.device, capture.span)!;
+    char[] mapping = gpu::get_span_mapping(capture.device, capture.span);
     char[] pixels = mem::new_array(char, mapping.len);
     defer free(pixels.ptr);
     pixels[..] = mapping[..];
@@ -91,7 +93,10 @@ fn void? finish_capture(Capture* capture, gpu::CompletionPoint completion, Strin
    swapchain: post-submit, pre-present, with the PRESENT state). The source
    needs transfer_src usage — swapchain images carry it when the surface
    allows. Under unified layouts, swapchain images must instead use
-   record_capture inside the frame's own list. *>
+   record_capture inside the frame's own list.
+ @require allocator != null : "allocator must not be null"
+ @require producer_completion.is_valid() : "producer_completion must be a valid completion point"
+*>
 fn void? capture_texture_png(
     gpu::CommandAllocator* allocator,
     gpu::CompletionPoint producer_completion,
@@ -102,8 +107,6 @@ fn void? capture_texture_png(
     gpu::TextureState from_state,
     String path,
 ) {
-    if (allocator == null) return gpu::INVALID_HANDLE~;
-    if (!producer_completion.is_valid()) return gpu::INVALID_ARGUMENT~;
     gpu::wait_completion(producer_completion)!;
     gpu::Device* device = &allocator.device;
     gpu::CommandList commands = gpu::begin_commands(allocator)!;

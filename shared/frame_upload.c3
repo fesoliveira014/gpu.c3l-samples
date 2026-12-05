@@ -28,15 +28,16 @@ struct FrameUploadBatch {
     ulong generation;
 }
 
+<*
+ @require device != null && device.is_valid() : "device must be a live device"
+ @require slot_capacity > 0 : "slot_capacity must be greater than 0"
+*>
 fn FrameUploadRing? create_frame_upload_ring(
     gpu::Device* device,
     usz slot_capacity,
     gpu::QueueRoles access,
     ZString debug_name,
 ) {
-    if (device == null || !device.is_valid()) return gpu::INVALID_HANDLE~;
-    if (slot_capacity == 0) return gpu::INVALID_ARGUMENT~;
-
     FrameUploadRing ring = {
         .device        = *device,
         .slot_capacity = slot_capacity,
@@ -61,13 +62,13 @@ fn FrameUploadRing? create_frame_upload_ring(
         ring.slots[i].span = gpu::get_allocation_span(
             &ring.device,
             ring.slots[i].allocation,
-        )!;
+        );
     }
     return ring;
 }
 
+<* @require ring != null && ring.device.is_valid() : "ring must be a live ring" *>
 fn void? destroy_frame_upload_ring(FrameUploadRing* ring) {
-    if (ring == null || !ring.device.is_valid()) return gpu::INVALID_HANDLE~;
     if (ring.active) return gpu::INVALID_RESOURCE_STATE~;
 
     for (uint i = 0; i < FRAME_UPLOAD_SLOT_COUNT; i++) {
@@ -84,8 +85,8 @@ fn void? destroy_frame_upload_ring(FrameUploadRing* ring) {
     *ring = {};
 }
 
+<* @require ring != null && ring.device.is_valid() : "ring must be a live ring" *>
 fn FrameUploadBatch? begin_frame_upload(FrameUploadRing* ring) {
-    if (ring == null || !ring.device.is_valid()) return gpu::INVALID_HANDLE~;
     if (ring.active) return gpu::INVALID_RESOURCE_STATE~;
 
     FrameUploadSlot* slot = &ring.slots[ring.next_slot];
@@ -96,44 +97,43 @@ fn FrameUploadBatch? begin_frame_upload(FrameUploadRing* ring) {
     return claim_frame_upload_batch(ring);
 }
 
+<*
+ @require is_current_batch(batch) : "batch must be the open batch of its ring"
+ @require size > 0 : "size must be greater than 0"
+ @require alignment > 0 && (alignment & (alignment - 1)) == 0 : "alignment must be a power of two"
+*>
 fn gpu::GpuSpan? alloc_frame_upload(
     FrameUploadBatch* batch,
     usz size,
     usz alignment,
 ) {
-    validate_frame_upload_batch(batch)!;
     usz offset = reserve_frame_upload_offset(
         cursor:    &batch.cursor,
         capacity:  batch.ring.slot_capacity,
         size:      size,
         alignment: alignment,
     )!;
-    return batch.ring.slots[batch.slot_index].span.checked_subspan(offset, size);
+    return batch.ring.slots[batch.slot_index].span.subspan(offset, size);
 }
 
-<* Flush after the final batch write and before its consuming submit. *>
+<* Flush after the final batch write and before its consuming submit.
+ @require is_current_batch(batch) : "batch must be the open batch of its ring"
+ @require batch.cursor > 0 : "the batch must hold at least one allocation"
+*>
 fn void? flush_frame_upload(FrameUploadBatch* batch) {
-    validate_frame_upload_batch(batch)!;
-    if (batch.cursor == 0) return gpu::INVALID_ARGUMENT~;
-
-    gpu::GpuSpan used = batch.ring.slots[batch.slot_index].span.checked_subspan(
-        0,
-        batch.cursor,
-    )!;
+    gpu::GpuSpan used = batch.ring.slots[batch.slot_index].span.subspan(0, batch.cursor);
     return gpu::flush_mapped_span(&batch.ring.device, used);
 }
 
 <* Retire with the exact completion returned by the submission that consumes
-   every span allocated from this batch. *>
-fn void? retire_frame_upload(
+   every span allocated from this batch.
+ @require is_current_batch(batch) : "batch must be the open batch of its ring"
+ @require completion.is_valid() && completion.device == batch.ring.device : "completion must come from the ring's device"
+*>
+fn void retire_frame_upload(
     FrameUploadBatch* batch,
     gpu::CompletionPoint completion,
 ) {
-    validate_frame_upload_batch(batch)!;
-    if (!completion.is_valid() || completion.device != batch.ring.device) {
-        return gpu::INVALID_HANDLE~;
-    }
-
     FrameUploadRing* ring = batch.ring;
     ring.slots[batch.slot_index].completion = completion;
     ring.next_slot = (batch.slot_index + 1) % (uint)FRAME_UPLOAD_SLOT_COUNT;
@@ -141,9 +141,10 @@ fn void? retire_frame_upload(
     *batch = {};
 }
 
-<* Cancel a batch whose spans have not been submitted for GPU use. *>
-fn void? cancel_frame_upload(FrameUploadBatch* batch) {
-    validate_frame_upload_batch(batch)!;
+<* Cancel a batch whose spans have not been submitted for GPU use.
+ @require is_current_batch(batch) : "batch must be the open batch of its ring"
+*>
+fn void cancel_frame_upload(FrameUploadBatch* batch) {
     batch.ring.active = false;
     *batch = {};
 }
@@ -159,27 +160,25 @@ fn FrameUploadBatch? claim_frame_upload_batch(FrameUploadRing* ring) @private {
     };
 }
 
-fn void? validate_frame_upload_batch(FrameUploadBatch* batch) @private {
-    if (batch == null || batch.ring == null) return gpu::INVALID_HANDLE~;
+fn bool is_current_batch(FrameUploadBatch* batch) @private {
+    if (batch == null || batch.ring == null) return false;
     FrameUploadRing* ring = batch.ring;
-    if (!ring.device.is_valid() || !ring.active
-        || batch.slot_index != ring.next_slot
-        || batch.generation != ring.generation) {
-        return gpu::INVALID_HANDLE~;
-    }
+    return ring.device.is_valid() && ring.active
+        && batch.slot_index == ring.next_slot
+        && batch.generation == ring.generation;
 }
 
+<*
+ @require cursor != null : "cursor must not be null"
+ @require size > 0 : "size must be greater than 0"
+ @require alignment > 0 && (alignment & (alignment - 1)) == 0 : "alignment must be a power of two"
+*>
 fn usz? reserve_frame_upload_offset(
     usz* cursor,
     usz capacity,
     usz size,
     usz alignment,
 ) @private {
-    if (cursor == null || size == 0 || alignment == 0
-        || (alignment & (alignment - 1)) != 0) {
-        return gpu::INVALID_ARGUMENT~;
-    }
-
     usz mask = alignment - 1;
     if (*cursor > usz::max - mask) return FRAME_UPLOAD_FULL~;
     usz offset = (*cursor + mask) & ~mask;

@@ -31,7 +31,7 @@ fn void main() {
             .colors = { { .view = image.attachment_view, .load_op = CLEAR } },
         })!!;
         gpu::cmd_bind_pipeline(&cmd, pipeline)!!;
-        gpu::GraphicsState graphics = gpu::render_geometry_state(context.swapchain_info.width, context.swapchain_info.height)!!;
+        gpu::GraphicsState graphics = gpu::render_geometry_state(context.swapchain_info.width, context.swapchain_info.height);
         graphics.color.targets = { gpu::color_blend_disabled() };
         gpu::cmd_set_graphics_state(&cmd, &graphics)!!;
         gpu::cmd_draw(&cmd, (gpu::GpuAddress)0, (gpu::GpuAddress)0, 3, 1)!!;

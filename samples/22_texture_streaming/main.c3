@@ -124,7 +124,7 @@ fn void? run() {
     gpu::MappedGpuSpan root = gpu::allocate_mapped_memory(device, &root_desc)!;
     gpu::GpuAllocation root_allocation = root.span.allocation();
     defer (void)gpu::free_allocation(device, &root_allocation);
-    gpu::AllocationInfo root_info = gpu::get_allocation_info(device, root_allocation)!;
+    gpu::AllocationInfo root_info = gpu::get_allocation_info(device, root_allocation);
     io::printfn(
         "root record in CPU_WRITE_GPU_LOCAL: device_local=%s coherent=%s",
         root_info.device_local,
@@ -178,7 +178,7 @@ fn void? run() {
     expected = { 1, 1, 1, 1 };
     probe_slots(&probe, &expected, "generation B swapped in place, root unchanged")!;
 
-    gpu::destroy_texture_view(device, views[0])!;
+    gpu::destroy_texture_view(device, views[0]);
     check_general_region(device, textures[0][0], range)!;
     views[0] = gpu::create_texture_view_at(
         device:  device,
@@ -189,7 +189,7 @@ fn void? run() {
     expected = { 0, 1, 1, 1 };
     probe_slots(&probe, &expected, "slot 0 republished after destroy")!;
 
-    for (uint i = 0; i < SLOT_COUNT; i++) gpu::destroy_texture_view(device, views[i])!;
+    for (uint i = 0; i < SLOT_COUNT; i++) gpu::destroy_texture_view(device, views[i]);
     gpu::release_texture_indices(device, range)!;
     io::printn("reservation released");
 }
@@ -239,10 +239,10 @@ fn void? upload_textures(
                 texture: texture,
                 before:  { .layout = gpu::TextureLayout.UNDEFINED },
                 after:   transfer_dst,
-            )!;
+            );
             gpu::cmd_texture_barrier(&cmd, &to_dst)!;
             gpu::BufferTextureCopyDesc copy = {
-                .src     = staging.checked_subspan((usz)(g * SLOT_COUNT + i) * TEXTURE_BYTES, TEXTURE_BYTES)!,
+                .src     = staging.subspan((usz)(g * SLOT_COUNT + i) * TEXTURE_BYTES, TEXTURE_BYTES),
                 .texture = texture,
             };
             gpu::cmd_copy_buffer_to_texture(&cmd, &copy)!;
@@ -250,7 +250,7 @@ fn void? upload_textures(
                 texture: texture,
                 before:  transfer_dst,
                 after:   gpu::sampled_at({ .compute }),
-            )!;
+            );
             gpu::cmd_texture_barrier(&cmd, &to_sampled)!;
         }
     }
@@ -267,7 +267,7 @@ fn void? probe_slots(Probe* probe, uint[SLOT_COUNT]* expected_generation, String
     gpu::cmd_bind_pipeline(&cmd, probe.pipeline)!;
     gpu::cmd_dispatch(
         commands: &cmd,
-        root:     gpu::get_span_address(probe.device, probe.root_span)!,
+        root:     gpu::get_span_address(probe.device, probe.root_span),
         groups:   { 1, 1, 1 },
     )!;
     gpu::Barrier to_host = { .before = { .compute = true }, .after = { .host = true } };
@@ -279,7 +279,7 @@ fn void? probe_slots(Probe* probe, uint[SLOT_COUNT]* expected_generation, String
     gpu::wait_completion(done, ulong::max)!;
     gpu::invalidate_mapped_span(probe.device, probe.output_span)!;
 
-    gpu::Vec4f* results = (gpu::Vec4f*)gpu::get_span_mapping(probe.device, probe.output_span)!.ptr;
+    gpu::Vec4f* results = (gpu::Vec4f*)gpu::get_span_mapping(probe.device, probe.output_span).ptr;
     for (uint i = 0; i < SLOT_COUNT; i++) {
         char[4] want = generation_color((*expected_generation)[i], i);
         gpu::Vec4f got = results[i];

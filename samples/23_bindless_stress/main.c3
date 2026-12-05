@@ -6,6 +6,8 @@ import std::io;
 import std::time;
 import std::core::mem;
 
+faultdef RESULT_CHECK_FAILED;
+
 const char[*] VERIFY_COMP_SPIRV = $embed("shaders/verify.comp.spv");
 
 const uint TEXTURE_COUNT = 8192;
@@ -63,8 +65,8 @@ fn void? upload_slice(
     uint first,
     uint count,
 ) {
-    gpu::GpuSpan upload_span = staging_span.checked_subspan(0, (usz)count * 4)!;
-    char* texels = (char*)gpu::get_span_mapping(device, upload_span)!.ptr;
+    gpu::GpuSpan upload_span = staging_span.subspan(0, (usz)count * 4);
+    char* texels = (char*)gpu::get_span_mapping(device, upload_span).ptr;
     for (uint i = 0; i < count; i++) {
         char[4] p = payload_for(first + i, fleet.salts[first + i]);
         texels[i * 4]     = p[0];
@@ -88,7 +90,7 @@ fn void? upload_slice(
             },
         };
         gpu::cmd_texture_barrier(&cmd, &to_dst)!;
-        gpu::GpuSpan slice = upload_span.checked_subspan((usz)i * 4, 4)!;
+        gpu::GpuSpan slice = upload_span.subspan((usz)i * 4, 4);
         gpu::BufferTextureCopyDesc upload = { .src = slice, .texture = tex };
         gpu::cmd_copy_buffer_to_texture(&cmd, &upload)!;
         gpu::TextureBarrier to_read = {
@@ -120,17 +122,17 @@ fn void? dispatch_verify(
     gpu::GpuAddress out_address,
     gpu::SamplerIndex sampler,
 ) {
-    uint* index_data = (uint*)gpu::get_span_mapping(device, index_span)!.ptr;
+    uint* index_data = (uint*)gpu::get_span_mapping(device, index_span).ptr;
     for (uint i = 0; i < TEXTURE_COUNT; i++) index_data[i] = (uint)fleet.indices[i];
     gpu::flush_mapped_span(device, index_span)!;
 
-    StressRoot* root = (StressRoot*)gpu::get_span_mapping(device, root_span)!.ptr;
+    StressRoot* root = (StressRoot*)gpu::get_span_mapping(device, root_span).ptr;
     root.indices_gpu  = index_address;
     root.output_gpu   = out_address;
     root.heap_sampler = sampler;
     root.count        = TEXTURE_COUNT;
     gpu::flush_mapped_span(device, root_span)!;
-    gpu::GpuAddress root_address = gpu::get_span_address(device, root_span)!;
+    gpu::GpuAddress root_address = gpu::get_span_address(device, root_span);
 
     gpu::CommandList cmd = gpu::begin_commands(command_allocator)!;
     defer (void)gpu::discard_commands(&cmd);
@@ -154,7 +156,7 @@ fn void? dispatch_verify(
 }
 
 fn void? check_results(gpu::Device* device, Fleet* fleet, gpu::GpuSpan out_span) {
-    float* results = (float*)gpu::get_span_mapping(device, out_span)!.ptr;
+    float* results = (float*)gpu::get_span_mapping(device, out_span).ptr;
     for (uint i = 0; i < TEXTURE_COUNT; i++) {
         char[4] expect = payload_for(i, fleet.salts[i]);
         for (uint c = 0; c < 4; c++) {
@@ -164,7 +166,7 @@ fn void? check_results(gpu::Device* device, Fleet* fleet, gpu::GpuSpan out_span)
             // Half a UNORM step of tolerance.
             if (diff > 0.5f / 255.0f) {
                 io::printfn("mismatch: texture %d channel %d got %f want %f", i, c, got, want);
-                return gpu::INVALID_ARGUMENT~;
+                return RESULT_CHECK_FAILED~;
             }
         }
     }
@@ -212,7 +214,7 @@ fn void? run() {
     };
     gpu::GpuAllocation staging = gpu::allocate_memory(device, &staging_desc)!;
     defer (void)gpu::free_allocation(device, &staging);
-    gpu::GpuSpan staging_span = gpu::get_allocation_span(device, staging)!;
+    gpu::GpuSpan staging_span = gpu::get_allocation_span(device, staging);
 
     gpu::AllocationDesc index_desc = {
         .size         = TEXTURE_COUNT * 4,
@@ -223,8 +225,8 @@ fn void? run() {
     };
     gpu::GpuAllocation index_allocation = gpu::allocate_memory(device, &index_desc)!;
     defer (void)gpu::free_allocation(device, &index_allocation);
-    gpu::GpuSpan index_span = gpu::get_allocation_span(device, index_allocation)!;
-    gpu::GpuAddress index_address = gpu::get_span_address(device, index_span)!;
+    gpu::GpuSpan index_span = gpu::get_allocation_span(device, index_allocation);
+    gpu::GpuAddress index_address = gpu::get_span_address(device, index_span);
 
     gpu::AllocationDesc out_desc = {
         .size         = TEXTURE_COUNT * 16,
@@ -235,8 +237,8 @@ fn void? run() {
     };
     gpu::GpuAllocation out_allocation = gpu::allocate_memory(device, &out_desc)!;
     defer (void)gpu::free_allocation(device, &out_allocation);
-    gpu::GpuSpan out_span = gpu::get_allocation_span(device, out_allocation)!;
-    gpu::GpuAddress out_address = gpu::get_span_address(device, out_span)!;
+    gpu::GpuSpan out_span = gpu::get_allocation_span(device, out_allocation);
+    gpu::GpuAddress out_address = gpu::get_span_address(device, out_span);
 
     gpu::AllocationDesc root_desc = {
         .size         = StressRoot::size,
@@ -247,7 +249,7 @@ fn void? run() {
     };
     gpu::GpuAllocation root_allocation = gpu::allocate_memory(device, &root_desc)!;
     defer (void)gpu::free_allocation(device, &root_allocation);
-    gpu::GpuSpan root_span = gpu::get_allocation_span(device, root_allocation)!;
+    gpu::GpuSpan root_span = gpu::get_allocation_span(device, root_allocation);
 
     gpu::ComputePipelineDesc pipe_desc = {
         .shader = {
@@ -299,7 +301,7 @@ fn void? run() {
     for (uint frame = 0; frame < CHURN_FRAMES; frame++) {
         for (uint i = 0; i < CHURN_SLICE; i++) {
             uint slot = (cursor + i) % TEXTURE_COUNT;
-            gpu::destroy_texture_view(device, fleet.views[slot])!;
+            gpu::destroy_texture_view(device, fleet.views[slot]);
             gpu::destroy_texture(device, fleet.textures[slot])!;
             fleet.textures[slot] = create_stress_texture(device)!;
             fleet.views[slot]    = gpu::create_texture_view(device, fleet.textures[slot], null)!;
@@ -335,7 +337,7 @@ fn void? run() {
     NanoDuration churn_time = clk.mark();
 
     for (uint i = 0; i < TEXTURE_COUNT; i++) {
-        gpu::destroy_texture_view(device, fleet.views[i])!;
+        gpu::destroy_texture_view(device, fleet.views[i]);
         gpu::destroy_texture(device, fleet.textures[i])!;
     }
 

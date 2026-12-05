@@ -6,6 +6,8 @@ import std::io;
 import std::time;
 import std::core::mem;
 
+faultdef SMOKE_CHECK_FAILED;
+
 const char[*] QUAD_VERT_SPIRV = $embed("shaders/quad.vert.spv");
 const char[*] QUAD_FRAG_SPIRV = $embed("shaders/quad.frag.spv");
 const char[*] SCALE_COMP_SPIRV = $embed("shaders/scale.comp.spv");
@@ -137,8 +139,8 @@ fn void? smoke(
     };
     gpu::GpuAllocation input = gpu::allocate_memory(device, &input_desc)!;
     defer (void)gpu::free_allocation(device, &input);
-    gpu::GpuSpan input_span = gpu::get_allocation_span(device, input)!;
-    float* input_data = (float*)gpu::get_span_mapping(device, input_span)!.ptr;
+    gpu::GpuSpan input_span = gpu::get_allocation_span(device, input);
+    float* input_data = (float*)gpu::get_span_mapping(device, input_span).ptr;
     for (uint i = 0; i < SCALE_COUNT; i++) input_data[i] = (float)i;
     gpu::flush_mapped_span(device, input_span)!;
 
@@ -151,8 +153,8 @@ fn void? smoke(
     };
     gpu::GpuAllocation output = gpu::allocate_memory(device, &output_desc)!;
     defer (void)gpu::free_allocation(device, &output);
-    gpu::GpuSpan output_span = gpu::get_allocation_span(device, output)!;
-    float* output_data = (float*)gpu::get_span_mapping(device, output_span)!.ptr;
+    gpu::GpuSpan output_span = gpu::get_allocation_span(device, output);
+    float* output_data = (float*)gpu::get_span_mapping(device, output_span).ptr;
 
     gpu::AllocationDesc roots_desc = {
         .size         = QuadRoot::size * 2 + ScaleRoot::size,
@@ -163,34 +165,34 @@ fn void? smoke(
     };
     gpu::GpuAllocation roots_allocation = gpu::allocate_memory(device, &roots_desc)!;
     defer (void)gpu::free_allocation(device, &roots_allocation);
-    gpu::GpuSpan roots_span = gpu::get_allocation_span(device, roots_allocation)!;
+    gpu::GpuSpan roots_span = gpu::get_allocation_span(device, roots_allocation);
 
-    gpu::GpuSpan quad_span = roots_span.checked_subspan(0, QuadRoot::size)!;
-    QuadRoot* quad_root = (QuadRoot*)gpu::get_span_mapping(device, quad_span)!.ptr;
+    gpu::GpuSpan quad_span = roots_span.subspan(0, QuadRoot::size);
+    QuadRoot* quad_root = (QuadRoot*)gpu::get_span_mapping(device, quad_span).ptr;
     quad_root.rect  = { -1.0f, -1.0f, 1.0f, 1.0f };
     quad_root.color = { 0.0f, 1.0f, 0.0f, 1.0f };
-    gpu::GpuAddress quad_address = gpu::get_span_address(device, quad_span)!;
+    gpu::GpuAddress quad_address = gpu::get_span_address(device, quad_span);
 
-    gpu::GpuSpan blended_quad_span = roots_span.checked_subspan(
+    gpu::GpuSpan blended_quad_span = roots_span.subspan(
         QuadRoot::size,
         QuadRoot::size,
-    )!;
+    );
     QuadRoot* blended_quad_root =
-        (QuadRoot*)gpu::get_span_mapping(device, blended_quad_span)!.ptr;
+        (QuadRoot*)gpu::get_span_mapping(device, blended_quad_span).ptr;
     blended_quad_root.rect = { -1.0f, -1.0f, 1.0f, 1.0f };
     blended_quad_root.color = { 1.0f, 0.0f, 0.0f, 0.5f };
     gpu::GpuAddress blended_quad_address =
-        gpu::get_span_address(device, blended_quad_span)!;
+        gpu::get_span_address(device, blended_quad_span);
 
-    gpu::GpuSpan scale_span = roots_span.checked_subspan(
+    gpu::GpuSpan scale_span = roots_span.subspan(
         QuadRoot::size * 2,
         ScaleRoot::size,
-    )!;
-    ScaleRoot* scale_root = (ScaleRoot*)gpu::get_span_mapping(device, scale_span)!.ptr;
-    scale_root.input_gpu  = gpu::get_span_address(device, input_span)!;
-    scale_root.output_gpu = gpu::get_span_address(device, output_span)!;
+    );
+    ScaleRoot* scale_root = (ScaleRoot*)gpu::get_span_mapping(device, scale_span).ptr;
+    scale_root.input_gpu  = gpu::get_span_address(device, input_span);
+    scale_root.output_gpu = gpu::get_span_address(device, output_span);
     scale_root.count      = SCALE_COUNT;
-    gpu::GpuAddress scale_address = gpu::get_span_address(device, scale_span)!;
+    gpu::GpuAddress scale_address = gpu::get_span_address(device, scale_span);
     gpu::flush_mapped_span(device, roots_span)!;
 
     gpu::Queue graphics_queue = allocator.queue;
@@ -215,7 +217,7 @@ fn void? smoke(
     }};
     gpu::RenderPassDesc pass = { .colors = colors[..], .width = SMOKE_SIZE, .height = SMOKE_SIZE };
     gpu::GraphicsState graphics =
-        gpu::render_geometry_state(pass.width, pass.height)!;
+        gpu::render_geometry_state(pass.width, pass.height);
     gpu::ColorTargetState[1] color_targets = {
         variant_color_state(0),
     };
@@ -275,14 +277,14 @@ fn void? smoke(
         || (green != (char)127 && green != (char)128)
         || pixels[center + 2] != 0) {
         io::printn("pipeline_cache_timing: quad smoke failed");
-        return gpu::INVALID_ARGUMENT~;
+        return SMOKE_CHECK_FAILED~;
     }
 
     gpu::invalidate_mapped_span(device, output_span)!;
     for (uint i = 0; i < SCALE_COUNT; i++) {
         if (output_data[i] != (float)i * 3.0f) {
             io::printn("pipeline_cache_timing: compute smoke failed");
-            return gpu::INVALID_ARGUMENT~;
+            return SMOKE_CHECK_FAILED~;
         }
     }
 }
@@ -313,7 +315,7 @@ fn void? read_color_target(
     };
     gpu::GpuAllocation readback_allocation = gpu::allocate_memory(device, &readback_desc)!;
     defer (void)gpu::free_allocation(device, &readback_allocation);
-    gpu::GpuSpan readback_span = gpu::get_allocation_span(device, readback_allocation)!;
+    gpu::GpuSpan readback_span = gpu::get_allocation_span(device, readback_allocation);
 
     gpu::CommandList commands = gpu::begin_commands(allocator)!;
     defer (void)gpu::discard_commands(&commands);
@@ -360,7 +362,7 @@ fn void? read_color_target(
     defer (void)gpu::wait_completion(completion, ulong::max);
     gpu::wait_completion(completion, ulong::max)!;
     gpu::invalidate_mapped_span(device, readback_span)!;
-    char[] mapping = gpu::get_span_mapping(device, readback_span)!;
+    char[] mapping = gpu::get_span_mapping(device, readback_span);
     mem::copy(out.ptr, mapping.ptr, out.len);
 }
 

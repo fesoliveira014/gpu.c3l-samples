@@ -79,7 +79,7 @@ fn gpu::GpuSpan? write_root(sample_frame_upload::FrameUploadBatch* batch, gpu::D
         size:      bytes.len,
         alignment: 16,
     )!;
-    char[] mapping = gpu::get_span_mapping(device, span)!;
+    char[] mapping = gpu::get_span_mapping(device, span);
     mapping[:bytes.len] = bytes[..];
     return span;
 }
@@ -100,7 +100,7 @@ fn void? render_frame(FrameWork* ctx) {
         sample_frame_upload::begin_frame_upload(ctx.upload_ring)!;
     defer catch {
         if (upload_batch.ring != null) {
-            (void)sample_frame_upload::cancel_frame_upload(&upload_batch);
+            sample_frame_upload::cancel_frame_upload(&upload_batch);
         }
     };
 
@@ -136,7 +136,7 @@ fn void? render_frame(FrameWork* ctx) {
             .stages = { .color_output },
             .access = { .read, .write },
         },
-    )!;
+    );
     gpu::cmd_texture_barrier(&cmd, &to_attach)!;
     gpu::Barrier args_visible = {
         .before = { .host = true },
@@ -155,7 +155,7 @@ fn void? render_frame(FrameWork* ctx) {
         .width  = ctx.swapchain_info.width,
         .height = ctx.swapchain_info.height,
     };
-    gpu::GraphicsState graphics = gpu::render_geometry_state(pass.width, pass.height)!;
+    gpu::GraphicsState graphics = gpu::render_geometry_state(pass.width, pass.height);
     gpu::ColorTargetState[1] color_targets = { gpu::color_blend_disabled() };
     graphics.color.targets = color_targets[..];
 
@@ -164,14 +164,14 @@ fn void? render_frame(FrameWork* ctx) {
     gpu::cmd_set_graphics_state(&cmd, &graphics)!;
     gpu::cmd_draw_mesh_tasks(
         commands:      &cmd,
-        mesh_root:     gpu::get_span_address(ctx.device, direct_span)!,
-        fragment_root: gpu::get_span_address(ctx.device, direct_tint_span)!,
+        mesh_root:     gpu::get_span_address(ctx.device, direct_span),
+        fragment_root: gpu::get_span_address(ctx.device, direct_tint_span),
         groups:        { DIRECT_TASKS, 1, 1 },
     )!;
     gpu::cmd_draw_mesh_tasks_indirect(
         commands:      &cmd,
-        mesh_root:     gpu::get_span_address(ctx.device, indirect_span)!,
-        fragment_root: gpu::get_span_address(ctx.device, indirect_tint_span)!,
+        mesh_root:     gpu::get_span_address(ctx.device, indirect_span),
+        fragment_root: gpu::get_span_address(ctx.device, indirect_tint_span),
         args:          ctx.indirect_args,
         draw_count:    1,
     )!;
@@ -185,7 +185,7 @@ fn void? render_frame(FrameWork* ctx) {
             .access = { .read, .write },
         },
         after:   { .layout = gpu::TextureLayout.PRESENT },
-    )!;
+    );
     gpu::cmd_texture_barrier(&cmd, &to_present)!;
 
     sample_frame_upload::flush_frame_upload(&upload_batch)!;
@@ -197,7 +197,7 @@ fn void? render_frame(FrameWork* ctx) {
         .readiness_before = { .color_output },
     };
     *ctx.last_graphics = gpu::submit(ctx.command_allocator.queue, &submit)!;
-    sample_frame_upload::retire_frame_upload(&upload_batch, *ctx.last_graphics)!;
+    sample_frame_upload::retire_frame_upload(&upload_batch, *ctx.last_graphics);
 
     if (ctx.options.capture_frame(ctx.frame)) {
         sample_capture::capture_texture_png(
@@ -239,7 +239,7 @@ fn void? run(sample_args::Options options) {
     gpu::Device* device = &context.device;
     gpu::SwapchainHandle swapchain = context.swapchain;
     gpu::SwapchainInfo* swapchain_info = &context.swapchain_info;
-    gpu::DeviceCaps caps = gpu::get_device_caps(device)!;
+    gpu::DeviceCaps caps = gpu::get_device_caps(device);
     check_mesh_caps(&caps.mesh_shaders)!;
 
     gpu::QueueRoles upload_access = { .graphics };
@@ -264,7 +264,7 @@ fn void? run(sample_args::Options options) {
     gpu::DrawMeshTasksIndirectCommand* args_record = (gpu::DrawMeshTasksIndirectCommand*)args.bytes.ptr;
     *args_record = { .x = INDIRECT_TASKS, .y = 1, .z = 1 };
     gpu::flush_mapped_span(device, args.span)!;
-    gpu::AllocationInfo args_info = gpu::get_allocation_info(device, args_allocation)!;
+    gpu::AllocationInfo args_info = gpu::get_allocation_info(device, args_allocation);
     io::printfn(
         "mesh_shading: %d meshlets, %d direct task groups + %d indirect (args device_local %s)",
         MESHLET_COUNT,

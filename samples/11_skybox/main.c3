@@ -62,7 +62,7 @@ fn void? upload_cube_faces(
 ) {
     usz total_bytes = 0;
     for (uint mip = 0; mip < MIP_LEVELS; mip++) {
-        total_bytes += gpu::texture_mip_bytes(desc, mip)! * FACE_COUNT;
+        total_bytes += gpu::texture_mip_bytes(desc, mip) * FACE_COUNT;
     }
     gpu::AllocationDesc staging_desc = {
         .size         = total_bytes,
@@ -73,15 +73,15 @@ fn void? upload_cube_faces(
     };
     gpu::GpuAllocation staging = gpu::allocate_memory(device, &staging_desc)!;
     defer (void)gpu::free_allocation(device, &staging);
-    gpu::GpuSpan staging_span = gpu::get_allocation_span(device, staging)!;
+    gpu::GpuSpan staging_span = gpu::get_allocation_span(device, staging);
 
     usz offset = 0;
     for (uint mip = 0; mip < MIP_LEVELS; mip++) {
         uint size = gpu::texture_mip_dimension(FACE_SIZE, mip);
-        usz face_bytes = gpu::texture_mip_bytes(desc, mip)!;
+        usz face_bytes = gpu::texture_mip_bytes(desc, mip);
         for (uint face = 0; face < FACE_COUNT; face++) {
-            gpu::GpuSpan face_span = staging_span.checked_subspan(offset, face_bytes)!;
-            write_face_pixels(gpu::get_span_mapping(device, face_span)!, size, face);
+            gpu::GpuSpan face_span = staging_span.subspan(offset, face_bytes);
+            write_face_pixels(gpu::get_span_mapping(device, face_span), size, face);
             offset += face_bytes;
         }
     }
@@ -97,14 +97,14 @@ fn void? upload_cube_faces(
             .stages = { .transfer },
             .access = { .write },
         },
-    )!;
+    );
     gpu::cmd_texture_barrier(&cmd, &to_transfer)!;
 
     offset = 0;
     for (uint mip = 0; mip < MIP_LEVELS; mip++) {
-        usz mip_bytes = gpu::texture_mip_bytes(desc, mip)! * FACE_COUNT;
+        usz mip_bytes = gpu::texture_mip_bytes(desc, mip) * FACE_COUNT;
         gpu::BufferTextureCopyDesc copy = {
-            .src         = staging_span.checked_subspan(offset, mip_bytes)!,
+            .src         = staging_span.subspan(offset, mip_bytes),
             .texture     = cube,
             .mip         = mip,
             .layer_count = FACE_COUNT,
@@ -121,7 +121,7 @@ fn void? upload_cube_faces(
             .access = { .write },
         },
         after:   gpu::sampled_at({ .fragment_shader }),
-    )!;
+    );
     gpu::cmd_texture_barrier(&cmd, &to_sample)!;
     gpu::ExecutableCommandList[1] lists = { gpu::end_commands(&cmd)! };
     defer (void)gpu::discard_executable_commands(&lists[0]);
@@ -293,7 +293,7 @@ fn void? run(sample_args::Options options) {
             sample_frame_upload::begin_frame_upload(&upload_ring)!;
         defer catch {
             if (upload_batch.ring != null) {
-                (void)sample_frame_upload::cancel_frame_upload(&upload_batch);
+                sample_frame_upload::cancel_frame_upload(&upload_batch);
             }
         };
 
@@ -308,7 +308,7 @@ fn void? run(sample_args::Options options) {
                 .stages = { .color_output },
                 .access = { .read, .write },
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_attach)!;
 
         float time = (float)frame / 60.0f;
@@ -320,7 +320,7 @@ fn void? run(sample_args::Options options) {
             size:      SkyRoot::size,
             alignment: 16,
         )!;
-        SkyRoot* root = (SkyRoot*)gpu::get_span_mapping(device, root_span)!.ptr;
+        SkyRoot* root = (SkyRoot*)gpu::get_span_mapping(device, root_span).ptr;
         write_camera(root, &camera, (float)swapchain_info.width / (float)swapchain_info.height);
         root.cube         = cube_view.index;
         root.cube_sampler = cube_sampler;
@@ -328,7 +328,7 @@ fn void? run(sample_args::Options options) {
         root.mip_count    = MIP_LEVELS;
         for (uint face = 0; face < FACE_COUNT; face++) root.faces[face] = face_views[face].index;
         root.time = time;
-        gpu::GpuAddress root_address = gpu::get_span_address(device, root_span)!;
+        gpu::GpuAddress root_address = gpu::get_span_address(device, root_span);
 
         gpu::ColorTargetDesc[1] colors = {{
             .view     = acquired.attachment_view,
@@ -340,7 +340,7 @@ fn void? run(sample_args::Options options) {
             .width  = swapchain_info.width,
             .height = swapchain_info.height,
         };
-        gpu::GraphicsState graphics = gpu::render_geometry_state(pass.width, pass.height)!;
+        gpu::GraphicsState graphics = gpu::render_geometry_state(pass.width, pass.height);
         graphics.color.targets = color_targets[..];
         gpu::cmd_begin_render_pass(&cmd, &pass)!;
         gpu::cmd_bind_pipeline(&cmd, pipeline)!;
@@ -362,7 +362,7 @@ fn void? run(sample_args::Options options) {
                 .access = { .read, .write },
             },
             after:   { .layout = gpu::TextureLayout.PRESENT },
-        )!;
+        );
         gpu::cmd_texture_barrier(&cmd, &to_present)!;
 
         sample_frame_upload::flush_frame_upload(&upload_batch)!;
@@ -374,7 +374,7 @@ fn void? run(sample_args::Options options) {
             .readiness_before = { .color_output },
         };
         last_graphics = gpu::submit(context.queue, &submit)!;
-        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics)!;
+        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics);
 
         if (options.capture_frame(frame)) {
             sample_capture::capture_texture_png(

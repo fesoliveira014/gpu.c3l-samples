@@ -150,8 +150,8 @@ fn void? run(sample_args::Options options) {
         };
         gpu::GpuAllocation staging = gpu::allocate_memory(device, &staging_desc)!;
         defer (void)gpu::free_allocation(device, &staging);
-        gpu::GpuSpan staging_span = gpu::get_allocation_span(device, staging)!;
-        write_volume(gpu::get_span_mapping(device, staging_span)!);
+        gpu::GpuSpan staging_span = gpu::get_allocation_span(device, staging);
+        write_volume(gpu::get_span_mapping(device, staging_span));
         gpu::flush_mapped_span(device, staging_span)!;
 
         gpu::CommandList upload_commands = gpu::begin_commands(&context.command_allocator)!;
@@ -164,7 +164,7 @@ fn void? run(sample_args::Options options) {
                 .stages = { .transfer },
                 .access = { .write },
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&upload_commands, &to_transfer)!;
         gpu::BufferTextureCopyDesc copy = {
             .src         = staging_span,
@@ -187,7 +187,7 @@ fn void? run(sample_args::Options options) {
                 .access = { .write },
             },
             after:   gpu::sampled_at({ .fragment_shader }),
-        )!;
+        );
         gpu::cmd_texture_barrier(&upload_commands, &to_sample)!;
         gpu::ExecutableCommandList[1] upload_lists = {
             gpu::end_commands(&upload_commands)!,
@@ -277,7 +277,7 @@ fn void? run(sample_args::Options options) {
             sample_frame_upload::begin_frame_upload(&upload_ring)!;
         defer catch {
             if (upload_batch.ring != null) {
-                (void)sample_frame_upload::cancel_frame_upload(&upload_batch);
+                sample_frame_upload::cancel_frame_upload(&upload_batch);
             }
         };
         gpu::CommandList commands = gpu::begin_commands(&context.command_allocator)!;
@@ -291,7 +291,7 @@ fn void? run(sample_args::Options options) {
                 .stages = { .color_output },
                 .access = { .read, .write },
             },
-        )!;
+        );
         gpu::cmd_texture_barrier(&commands, &to_attachment)!;
 
         gpu::GpuSpan root_span = sample_frame_upload::alloc_frame_upload(
@@ -300,13 +300,13 @@ fn void? run(sample_args::Options options) {
             alignment: 16,
         )!;
         VolumeRoot* root =
-            (VolumeRoot*)gpu::get_span_mapping(device, root_span)!.ptr;
+            (VolumeRoot*)gpu::get_span_mapping(device, root_span).ptr;
         root.volume_texture = volume_view.index;
         root.volume_sampler = volume_sampler;
         root.time = (float)frame / 60.0f;
         root.aspect =
             (float)swapchain_info.width / (float)swapchain_info.height;
-        gpu::GpuAddress root_address = gpu::get_span_address(device, root_span)!;
+        gpu::GpuAddress root_address = gpu::get_span_address(device, root_span);
 
         gpu::ColorTargetDesc[1] colors = {{
             .view     = acquired.attachment_view,
@@ -320,7 +320,7 @@ fn void? run(sample_args::Options options) {
             .height = swapchain_info.height,
         };
         gpu::GraphicsState graphics =
-            gpu::render_geometry_state(pass.width, pass.height)!;
+            gpu::render_geometry_state(pass.width, pass.height);
         graphics.color.targets = color_targets[..];
         gpu::cmd_begin_render_pass(&commands, &pass)!;
         gpu::cmd_bind_pipeline(&commands, pipeline)!;
@@ -342,7 +342,7 @@ fn void? run(sample_args::Options options) {
                 .access = { .read, .write },
             },
             after:   { .layout = gpu::TextureLayout.PRESENT },
-        )!;
+        );
         gpu::cmd_texture_barrier(&commands, &to_present)!;
         sample_frame_upload::flush_frame_upload(&upload_batch)!;
         gpu::ExecutableCommandList[1] lists = { gpu::end_commands(&commands)! };
@@ -353,7 +353,7 @@ fn void? run(sample_args::Options options) {
             .readiness_before = { .color_output },
         };
         last_graphics = gpu::submit(context.queue, &submit)!;
-        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics)!;
+        sample_frame_upload::retire_frame_upload(&upload_batch, last_graphics);
 
         if (options.capture_frame(frame)) {
             sample_capture::capture_texture_png(

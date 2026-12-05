@@ -14,7 +14,7 @@ It demonstrates:
 - `DeviceDesc.unified_layouts`: no application layout transitions. The only
   texture barrier orders the checker upload before fragment sampling; the
   swapchain image needs none. Startup prints `unified_layouts_optimal`.
-- Inline root payload: `push graphics TriangleRoot` in `abi/triangle.abi`
+- Inline root payload: `TriangleRoot` in `hello_triangle_abi.c3`
   travels in the draw's push block through `@inline_root`; no root records,
   no per-frame upload ring, no vertex buffer (positions come from
   `gl_VertexIndex`).

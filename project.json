@@ -3,8 +3,8 @@
   "warnings": [ "no-unused" ],
   // lib/ vendors gpu.c3l (pinned submodule) and sdl3.c3l; gpu.c3l's own lib/
   // provides the vk/vma/spvreflect bindings via the second search path.
-  "dependency-search-paths": [ "lib", "lib/gpu.c3l/lib" ],
-  "dependencies": [ "gpu", "vk", "vma", "spvreflect" ],
+  "dependency-search-paths": [ "lib", "lib/gpu.c3l/lib", "lib/gpu.c3l/lib/c3sl/lib" ],
+  "dependencies": [ "gpu", "vk", "vma", "spvreflect", "c3sl" ],
   "output": "build",
   // windows-x64 vendors a static-CRT VMA static lib (VMA uses std::mutex);
   // the app must link the matching CRT or std::mutex layout mismatches crash

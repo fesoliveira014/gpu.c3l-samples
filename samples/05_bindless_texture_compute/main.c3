@@ -61,7 +61,7 @@ fn void? run() {
     };
     gpu::GpuAllocation output = gpu::allocate_memory(device, &out_desc)!;
     defer (void)gpu::free_allocation(device, &output);
-    gpu::GpuSpan output_span = gpu::get_allocation_span(device, output)!;
+    gpu::GpuSpan output_span = gpu::get_allocation_span(device, output);
 
     gpu::ComputePipelineDesc write_pipe_desc = {
         .shader = {
@@ -90,17 +90,17 @@ fn void? run() {
     };
     gpu::GpuAllocation roots_allocation = gpu::allocate_memory(device, &roots_desc)!;
     defer (void)gpu::free_allocation(device, &roots_allocation);
-    gpu::GpuSpan roots_span = gpu::get_allocation_span(device, roots_allocation)!;
+    gpu::GpuSpan roots_span = gpu::get_allocation_span(device, roots_allocation);
 
-    gpu::GpuSpan write_root_span = roots_span.checked_subspan(0, WriteRoot::size)!;
-    WriteRoot* write_root = (WriteRoot*)gpu::get_span_mapping(device, write_root_span)!.ptr;
+    gpu::GpuSpan write_root_span = roots_span.subspan(0, WriteRoot::size);
+    WriteRoot* write_root = (WriteRoot*)gpu::get_span_mapping(device, write_root_span).ptr;
     write_root.texture_index = tex_index;
     write_root.width         = TEX_SIZE;
     write_root.height        = TEX_SIZE;
 
-    gpu::GpuSpan sample_root_span = roots_span.checked_subspan(WriteRoot::size, SampleRoot::size)!;
-    SampleRoot* sample_root = (SampleRoot*)gpu::get_span_mapping(device, sample_root_span)!.ptr;
-    sample_root.output_gpu    = gpu::get_span_address(device, output_span)!;
+    gpu::GpuSpan sample_root_span = roots_span.subspan(WriteRoot::size, SampleRoot::size);
+    SampleRoot* sample_root = (SampleRoot*)gpu::get_span_mapping(device, sample_root_span).ptr;
+    sample_root.output_gpu    = gpu::get_span_address(device, output_span);
     sample_root.texture_index = tex_index;
     sample_root.sampler_index = smp_index;
     sample_root.width         = TEX_SIZE;
@@ -121,7 +121,7 @@ fn void? run() {
     gpu::cmd_bind_pipeline(&cmd, write_pipe)!;
     gpu::cmd_dispatch(
         commands: &cmd,
-        root:     gpu::get_span_address(device, write_root_span)!,
+        root:     gpu::get_span_address(device, write_root_span),
         groups:   { GROUPS, GROUPS, 1 },
     )!;
 
@@ -135,7 +135,7 @@ fn void? run() {
     gpu::cmd_bind_pipeline(&cmd, sample_pipe)!;
     gpu::cmd_dispatch(
         commands: &cmd,
-        root:     gpu::get_span_address(device, sample_root_span)!,
+        root:     gpu::get_span_address(device, sample_root_span),
         groups:   { GROUPS, GROUPS, 1 },
     )!;
 
@@ -153,7 +153,7 @@ fn void? run() {
     gpu::wait_completion(completion, ulong::max)!;
     gpu::invalidate_mapped_span(device, output_span)!;
 
-    float* texels = (float*)gpu::get_span_mapping(device, output_span)!.ptr;
+    float* texels = (float*)gpu::get_span_mapping(device, output_span).ptr;
     for (uint y = 0; y < TEX_SIZE; y++) {
         for (uint x = 0; x < TEX_SIZE; x++) {
             float* texel = &texels[(y * TEX_SIZE + x) * 4];
