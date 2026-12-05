@@ -1,0 +1,7 @@
+module present_mode_explorer::abi;
+import c3sl;
+
+<* The test card parameters: x = time, y = bar position in [0, 1], z = width, w = height. *>
+struct ExplorerRoot {
+    float[<4>] params;
+}
