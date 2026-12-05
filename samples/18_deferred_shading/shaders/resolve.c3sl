@@ -1,0 +1,59 @@
+module deferred_shading::resolve;
+import c3sl, gpu, gpu::shader, std::math, deferred_shading::abi;
+
+const float AMBIENT = 0.05f;
+const float[<3>] SKY = { 0.003f, 0.004f, 0.010f };
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<2>] uv       @Location(0);
+}
+
+<* Fullscreen triangle: three vertices, no buffers. *>
+fn Varyings vertex(uint vertex_index @VertexIndex) @Vertex {
+    float[<2>] corner = { (float)((vertex_index << 1) & 2), (float)(vertex_index & 2) };
+    float[<2>] clip = corner * 2.0f - 1.0f;
+    return {
+        .position = { clip.x, clip.y, 0.0f, 1.0f },
+        .uv       = corner,
+    };
+}
+
+fn float[<4>] fragment(GraphicsPush{ResolveRoot, ResolveRoot} push @Push, float[<2>] uv @Location(0)) @Fragment {
+    ResolveRoot root = push.fragment_root.load();
+
+    float[<3>] albedo = shader::sample_2d(root.albedo_target, root.gbuffer_sampler, uv).xyz;
+    float[<4>] normal_w = shader::sample_2d(root.normal_target, root.gbuffer_sampler, uv);
+    float[<4>] pos_cov = shader::sample_2d(root.position_target, root.gbuffer_sampler, uv);
+    float[<3>] position = pos_cov.xyz;
+
+    // Sky pixels never wrote the G-buffer; position.w is the coverage flag
+    // (1 from geometry, 0 from clear).
+    float[<3>] lit;
+    if (pos_cov.w < 0.5f) {
+        lit = SKY;
+    } else {
+        float[<3>] n = normal_w.xyz.normalize();
+        float[<3>] view_dir = (root.camera_pos.xyz - position).normalize();
+        lit = albedo * AMBIENT;
+        for (uint i = 0; i < root.light_count; i++) {
+            Light light = root.lights[i];
+            float[<3>] to_light = light.position_radius.xyz - position;
+            float dist = to_light.length();
+            float atten = math::clamp(1.0f - dist / light.position_radius.w, 0.0f, 1.0f);
+            atten *= atten;
+            float[<3>] light_dir = to_light / math::max(dist, 1e-4f);
+            float lambert = math::max(n.dot(light_dir), 0.0f);
+            float[<3>] half_dir = (light_dir + view_dir).normalize();
+            float spec = math::pow(math::max(n.dot(half_dir), 0.0f), 32.0f) * 0.25f;
+            float[<3>] spec_color = { spec, spec, spec };
+            lit += (albedo * lambert + spec_color) * light.color.xyz * atten;
+        }
+    }
+
+    // Reinhard, then gamma encode: the swapchain is UNORM, not sRGB.
+    lit = lit / (1.0f + lit);
+    float gamma = 1.0f / 2.2f;
+    float[<3>] encoded = math::pow(lit, (float[<3>]){ gamma, gamma, gamma });
+    return { encoded.x, encoded.y, encoded.z, 1.0f };
+}

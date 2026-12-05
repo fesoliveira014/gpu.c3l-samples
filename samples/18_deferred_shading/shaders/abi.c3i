@@ -1,0 +1,39 @@
+module deferred_shading::abi;
+import c3sl, gpu;
+
+const uint LIGHT_COUNT = 16;
+
+<* One cube corner: the position in xyz and the normal in xyz, each padded to four floats. *>
+struct Vertex {
+    float[<4>] position;
+    float[<4>] normal;
+}
+
+<* The placement of one box: the centre, the scale on each axis, and the colour. *>
+struct Instance {
+    float[<4>] center;
+    float[<4>] scale;
+    float[<4>] color;
+}
+
+<* A point light: the position in xyz with the radius in w, and the colour. *>
+struct Light {
+    float[<4>] position_radius;
+    float[<4>] color;
+}
+
+struct GeometryRoot {
+    c3sl::Mat4f      view_proj;
+    GpuPtr{Vertex}   vertices;
+    GpuPtr{Instance} instances;
+}
+
+struct ResolveRoot {
+    float[<4>]      camera_pos;
+    GpuPtr{Light}    lights;
+    TextureIndex     albedo_target;
+    TextureIndex     normal_target;
+    TextureIndex     position_target;
+    SamplerIndex     gbuffer_sampler;
+    uint             light_count;
+}

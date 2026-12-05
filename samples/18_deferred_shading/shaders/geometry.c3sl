@@ -1,0 +1,48 @@
+module deferred_shading::geometry;
+import c3sl, gpu, deferred_shading::abi;
+
+struct Varyings {
+    float[<4>] position @Position;
+    float[<3>] world    @Location(0);
+    float[<3>] normal   @Location(1);
+    float[<3>] albedo   @Location(2);
+}
+
+struct GBuffer {
+    float[<4>] albedo   @Location(0);
+    float[<4>] normal   @Location(1);
+    float[<4>] position @Location(2);
+}
+
+fn Varyings vertex(
+    GraphicsPush{GeometryRoot, GeometryRoot} push @Push,
+    uint vertex_index @VertexIndex,
+    uint instance_index @InstanceIndex,
+) @Vertex {
+    GeometryRoot root = push.vertex_root.load();
+    Instance instance = root.instances[instance_index];
+    Vertex v = root.vertices[vertex_index];
+    float[<3>] world = instance.center.xyz + v.position.xyz * instance.scale.xyz;
+    float[<4>] position = { world.x, world.y, world.z, 1.0f };
+    // Non-uniform scale would need the inverse-transpose; axis-aligned boxes
+    // with positive scales keep face normals unchanged.
+    return {
+        .position = root.view_proj * position,
+        .world    = world,
+        .normal   = v.normal.xyz,
+        .albedo   = instance.color.xyz,
+    };
+}
+
+fn GBuffer fragment(
+    float[<3>] world @Location(0),
+    float[<3>] normal @Location(1),
+    float[<3>] albedo @Location(2),
+) @Fragment {
+    float[<3>] n = normal.normalize();
+    return {
+        .albedo   = { albedo.x, albedo.y, albedo.z, 1.0f },
+        .normal   = { n.x, n.y, n.z, 0.0f },
+        .position = { world.x, world.y, world.z, 1.0f },
+    };
+}
