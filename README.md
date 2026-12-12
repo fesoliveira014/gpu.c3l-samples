@@ -1,7 +1,7 @@
 # gpu.c3l samples
 
 Standalone consumers of [`gpu.c3l`](https://github.com/fesoliveira014/gpu.c3l),
-vendored at [v0.8.4](https://github.com/fesoliveira014/gpu.c3l/releases/tag/v0.8.4)
+vendored at [v0.8.5](https://github.com/fesoliveira014/gpu.c3l/releases/tag/v0.8.5)
 as a pinned submodule. Samples live under `samples/`, numbered in order of
 complexity from `01_minimal_triangle` to `26_cornell_box`; later samples assume
 the concepts of earlier ones. Each sample owns its shaders, written in
@@ -123,7 +123,7 @@ gpu::ShaderDesc vertex_shader = {
 A `.c3sl` file is valid C3. `python3 scripts/build_shaders.py --check` also
 runs the C3 type checker over the shader files of every sample. The shader
 contract of `gpu.c3l` (the push header, root records, and the texture heap) is
-in its [shader ABI](https://github.com/fesoliveira014/gpu.c3l/blob/v0.8.4/docs/shader_abi.md).
+in its [shader ABI](https://github.com/fesoliveira014/gpu.c3l/blob/v0.8.5/docs/shader_abi.md).
 
 ## Smoke matrix
 
